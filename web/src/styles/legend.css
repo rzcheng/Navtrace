@@ -1,0 +1,184 @@
+/*
+ * Sits on the tarmac in one of three layouts:
+ *   closed  one row of keys
+ *   row     the same row, with the other choices below it, for small windows
+ *   list    a panel with full names, for roomy windows
+ */
+.legend {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  width: max-content;
+  max-width: 100%;
+  padding: 4px;
+  border-radius: var(--radius);
+  background: var(--tarmac-deep);
+  color: var(--paint);
+  font-size: var(--step-0);
+  line-height: 1.2;
+}
+.legend :focus-visible {
+  outline-color: var(--signal);
+  outline-offset: -3px;
+}
+/* Overpass sits high on its line; the extra top padding centers it. */
+.legend button {
+  min-height: var(--target);
+  padding: 3px var(--gap-3) 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: 600 var(--step-0) / 1.2 var(--font);
+  cursor: pointer;
+}
+.legend button:hover,
+.legend-follow:hover {
+  background: var(--tarmac);
+}
+
+.legend-paths {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.legend .legend-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+}
+.legend .legend-toggle[aria-pressed="false"] {
+  color: var(--on-tarmac-2);
+  text-decoration: line-through;
+}
+.legend-toggle[aria-pressed="false"] svg {
+  opacity: 0.3;
+}
+.legend-mark {
+  flex: none;
+  fill: none;
+  stroke: var(--paint);
+  stroke-width: 2;
+}
+
+.legend-follow {
+  display: grid;
+  place-items: center;
+  min-height: var(--target);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.legend-follow input {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 2px solid var(--on-tarmac-2);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.legend-follow input:checked {
+  border-color: var(--signal);
+  background: radial-gradient(circle, var(--signal) 0 45%, transparent 50%);
+}
+.legend-follow input:focus-visible {
+  outline-offset: 3px;
+}
+.legend-follow-text {
+  font-size: var(--step--1);
+}
+
+.legend-more:not([hidden]) {
+  display: grid;
+  gap: 4px;
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--ink-3);
+}
+.legend-overlays {
+  display: flex;
+}
+.legend-cameras {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0 4px;
+  border: 1.5px solid var(--on-tarmac-2);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.legend .legend-camera {
+  border-radius: 0;
+}
+.legend .legend-camera[aria-pressed="true"] {
+  background: var(--paint);
+  color: var(--ink);
+}
+.legend .legend-expand {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.legend-note {
+  grid-column: 1 / -1;
+  padding: 4px var(--gap-2) 2px;
+  color: var(--on-tarmac-2);
+  font-size: var(--step--1);
+}
+
+/* Closed and row: the key sits above a short name. */
+.legend:not([data-layout="list"]) :is(.legend-long, .legend-head),
+.legend[data-layout="closed"] .legend-follow,
+.legend[data-layout="list"] :is(.legend-short, .legend-follow-text) {
+  display: none;
+}
+.legend:not([data-layout="list"]) .legend-path {
+  min-width: 52px;
+}
+.legend:not([data-layout="list"]) .legend-path .legend-toggle {
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding-inline: 6px;
+  font-size: var(--step--1);
+}
+.legend:not([data-layout="list"]) .legend-expand {
+  grid-area: 1 / 2;
+  align-self: start;
+}
+.legend[data-layout="row"] .legend-follow {
+  align-content: center;
+  gap: 3px;
+}
+
+/* List. */
+.legend[data-layout="list"] {
+  width: 236px;
+}
+.legend-head {
+  display: flex;
+  justify-content: space-between;
+  grid-column: 1 / -1;
+  padding: 6px var(--gap-2) 0 var(--gap-3);
+  color: var(--on-tarmac-2);
+  font-size: var(--step--1);
+}
+.legend[data-layout="list"] .legend-paths {
+  display: block;
+  grid-column: 1 / -1;
+}
+.legend[data-layout="list"] .legend-path {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--target);
+}
+.legend[data-layout="list"] .legend-overlays {
+  display: grid;
+}
+.legend[data-layout="list"] .legend-note {
+  grid-column: 1;
+  align-self: center;
+}
+.legend[data-layout="list"] .legend-expand {
+  padding-inline: var(--gap-2);
+}

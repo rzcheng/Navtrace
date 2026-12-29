@@ -1,0 +1,303 @@
+/* Instrument strip. It adapts to the width of its own box, not the window. */
+.readouts {
+  container-type: inline-size;
+  background: var(--paper);
+}
+.path-key {
+  flex: none;
+}
+.readouts-grid {
+  display: grid;
+  gap: var(--gap-4);
+  padding: var(--gap-4);
+}
+.readouts-top {
+  display: grid;
+  gap: var(--gap-3);
+}
+.readouts-title,
+.readouts-subtitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--gap-1) var(--gap-3);
+}
+.readouts-title {
+  justify-content: space-between;
+}
+.readouts-title h2 {
+  font-size: var(--step-2);
+}
+.readouts-time {
+  display: inline-block;
+  min-width: 4em;
+}
+.readouts-subtitle {
+  max-width: none;
+  font-size: var(--step--1);
+}
+.readouts-subtitle strong {
+  font-size: var(--step-0);
+}
+
+/* The verdict keeps room for its longest wording, so nothing below moves. */
+.readouts-verdict {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--gap-3);
+  min-height: 6.8em;
+  padding: 10px var(--gap-3);
+  border-radius: var(--radius);
+  background: var(--paper-2);
+  font-size: var(--step-0);
+  line-height: 1.35;
+}
+.readouts-verdict strong {
+  display: block;
+}
+.readouts-glyph {
+  margin-top: 1px;
+  fill: var(--ink);
+}
+.readouts-glyph ellipse {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 1.8;
+}
+.readouts-verdict[data-state="none"] circle {
+  display: none;
+}
+.readouts-verdict[data-state="outside"] {
+  background: var(--bad-soft);
+}
+.readouts-verdict[data-state="outside"] strong {
+  color: var(--bad);
+}
+.readouts-verdict[data-state="outside"] circle {
+  fill: var(--bad);
+}
+
+.readouts-table {
+  table-layout: fixed;
+  font-size: var(--step-0);
+  line-height: 1.3;
+}
+.readouts-table :is(th, td) {
+  height: 36px;
+  /* Overpass sits high on its line; the extra top space centers it. */
+  padding: 5px 6px 2px;
+}
+.readouts-table :is(th, td):first-child {
+  width: 9.4rem;
+  padding-left: 6px;
+}
+.readouts-table thead th {
+  height: auto;
+  border-color: var(--line-strong);
+  color: var(--ink-2);
+  font-size: var(--step--1);
+  font-weight: 500;
+  line-height: 1.2;
+  vertical-align: bottom;
+}
+.readouts-table tbody th {
+  font-weight: 500;
+}
+.readouts-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.readouts-table [data-followed] {
+  background: var(--paper-2);
+}
+.readouts-table [data-followed] th {
+  font-weight: 800;
+}
+.readouts-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-2);
+  white-space: nowrap;
+}
+.readouts-value {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.readouts-gps :is(th, td):nth-child(2) {
+  text-align: left;
+}
+.readouts-gps :is(th, td):nth-child(3) {
+  width: 4.6rem;
+}
+.readouts-gps tbody tr:not(:first-child) td {
+  height: 46px;
+}
+.readouts-status {
+  display: inline-block;
+}
+.readouts-when {
+  display: block;
+  line-height: 1.2;
+  color: var(--ink-2);
+  font-size: var(--step--1);
+  white-space: nowrap;
+}
+.readouts-decision[data-rejected] .readouts-status {
+  color: var(--bad);
+  font-weight: 700;
+}
+
+.readouts-help {
+  border-top: 1px solid var(--line);
+  font-size: var(--step--1);
+}
+.readouts-help summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--target);
+  padding: 0 var(--gap-4);
+  font-weight: 700;
+  cursor: pointer;
+}
+.readouts-help summary::before {
+  content: "+";
+  width: 1.2em;
+  font-size: var(--step-1);
+}
+.readouts-help[open] summary::before {
+  content: "\2212";
+}
+.readouts-help summary:focus-visible {
+  outline-offset: -3px;
+}
+.readouts-help dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: var(--gap-3) var(--gap-5);
+  margin: 0;
+  padding: 0 var(--gap-4) var(--gap-4);
+}
+.readouts-help dt {
+  font-weight: 700;
+}
+.readouts-help dd {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+/*
+ * Narrow: the GPS table drops the dead reckoning row, which never changes, and
+ * keeps room for the longest decision so that nothing below it moves.
+ */
+@container (max-width: 559px) {
+  .readouts-gps tbody tr:first-child,
+  .readouts-gps .path-key {
+    display: none;
+  }
+  .readouts-gps :is(th, td):first-child {
+    width: 5.4rem;
+  }
+  .readouts-gps :is(th, td):nth-child(3) {
+    width: 4.1rem;
+  }
+  .readouts-status {
+    white-space: nowrap;
+  }
+  .readouts-gps tbody tr:last-child td {
+    height: 66px;
+  }
+}
+@container (max-width: 459px) {
+  .readouts-run .path-key {
+    display: none;
+  }
+  .readouts-run,
+  .readouts-run .readouts-value {
+    font-size: var(--step--1);
+  }
+  .readouts-run :is(th, td) {
+    padding-inline: 3px;
+  }
+  .readouts-run :is(th, td):nth-child(2),
+  .readouts-run :is(th, td):nth-child(3) {
+    width: 3rem;
+  }
+  .readouts-run :is(th, td):first-child {
+    width: 6.3rem;
+  }
+}
+
+/* Middle: error and GPS tables sit side by side and share their row names. */
+@container (min-width: 720px) {
+  .readouts-grid {
+    grid-template-columns: 5fr 6fr;
+    column-gap: 0;
+  }
+  .readouts-top,
+  .readouts-whole {
+    grid-column: 1 / -1;
+  }
+  .readouts-top {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--gap-5);
+  }
+  .readouts-title {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+    align-items: center;
+  }
+  .readouts-verdict {
+    align-items: center;
+    min-height: 60px;
+  }
+  .readouts-now tbody tr:not(:first-child) td {
+    height: 46px;
+  }
+  :is(.readouts-now, .readouts-gps) thead th {
+    height: 40px;
+  }
+  .readouts-gps :is(th, td):first-child {
+    width: var(--gap-5);
+    padding: 0;
+  }
+  .readouts-gps th:first-child .readouts-name {
+    position: absolute;
+    width: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* Wide: one strip. Every table has the same row heights, so rows line up. */
+@container (min-width: 1200px) {
+  .readouts-grid {
+    grid-template-columns: 4fr minmax(410px, 4fr) 5fr;
+    row-gap: var(--gap-3);
+  }
+  .readouts-top {
+    grid-column: 1 / 3;
+  }
+  .readouts-whole {
+    display: grid;
+    align-content: space-between;
+    grid-area: 1 / 3 / 3;
+    margin-left: var(--gap-5);
+    padding-left: var(--gap-5);
+    border-left: 1px solid var(--line);
+  }
+  .readouts-run {
+    font-size: var(--step-0);
+  }
+  .readouts-run tbody tr:not(:first-child) td {
+    height: 46px;
+  }
+  .readouts-run thead th {
+    height: 40px;
+  }
+  .readouts-run :is(th, td):first-child {
+    width: 8.6rem;
+  }
+  .readouts-run .path-key {
+    display: none;
+  }
+}
