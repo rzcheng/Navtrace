@@ -2,6 +2,7 @@ import "../styles/learn.css";
 import type { App, Mounted } from "../core/app.ts";
 import type { RunResult } from "../core/contract.ts";
 import { GRID_STEP_US, SENSOR, STATE, STATE_SIZE } from "../core/contract.ts";
+import { docUrl } from "../data/published.ts";
 import { mountBias } from "../learn/bias.ts";
 import { mountGate } from "../learn/gate.ts";
 import { mountPredict } from "../learn/predict.ts";
@@ -9,7 +10,7 @@ import { mountUpdate } from "../learn/update.ts";
 import { el, svg } from "../ui/dom.ts";
 import { fixed, seconds } from "../ui/format.ts";
 
-const MODEL_URL = "https://github.com/rzcheng/Navtrace/blob/main/docs/model.md";
+const MODEL_URL = docUrl("model.md");
 
 // ----------------------------------------------------- the opening figure
 

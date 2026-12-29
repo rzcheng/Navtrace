@@ -3,6 +3,7 @@ import type { App, Mounted } from "../core/app.ts";
 import type { Engine, MethodId, SensorLog, Truth } from "../core/contract.ts";
 import { GRID_STEP_US, SENSOR, STATE, STATE_SIZE } from "../core/contract.ts";
 import { DEFAULT_SPEC, FILTER_CONF } from "../core/config.ts";
+import { docUrl } from "../data/published.ts";
 import { buildRecording } from "../sim/recording.ts";
 import { el, svg } from "../ui/dom.ts";
 import { fixed, meters } from "../ui/format.ts";
@@ -163,7 +164,7 @@ export function mountBias(root: HTMLElement, app: App): Mounted {
           `development seed ${DEFAULT_SPEC.seed}. The page compares them with the simulated truth, which the filter never sees. ` +
           "The band is the filter\u2019s own uncertainty. While it is wide, an estimate near the truth can be chance. " +
           "Heading error and sensor noise also add to the distance off course. Model: ",
-        el("a", { href: "https://github.com/rzcheng/Navtrace/blob/main/docs/model.md" }, "docs/model.md"),
+        el("a", { href: docUrl("model.md"), target: "_blank", rel: "noopener" }, "docs/model.md"),
         ".",
       ),
     ),

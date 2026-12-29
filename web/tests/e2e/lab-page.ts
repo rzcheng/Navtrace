@@ -52,10 +52,8 @@ export class LabPage {
   }
 
   /**
-   * Waits until no transition is running for a few frames in a row. With less
-   * motion every property still has a very short transition, and an inherited
-   * one such as visibility reaches the page one nesting level per frame. Until
-   * then a scan finds text that is not there yet.
+   * Waits until nothing has moved for a few frames in a row, so that a scan
+   * does not catch the page halfway through a change.
    */
   async atRest(): Promise<void> {
     await this.page.evaluate(async () => {

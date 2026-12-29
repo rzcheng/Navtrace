@@ -51,6 +51,14 @@ for (const { name, width, height } of SIZES) {
   }
 }
 
+for (const id of ["lab", "compare", "tour"] as const) {
+  test(`${id} fills a desktop window without a second scroll bar`, async ({ lab, page }) => {
+    await lab.open(id);
+    await lab.stageStill();
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0);
+  });
+}
+
 for (const { id } of VIEWS) {
   test(`${id} does not spill on the narrowest phone or a wide screen`, async ({ lab, page }) => {
     await lab.open(id);

@@ -4,6 +4,7 @@ import { DURATION_S } from "../core/app.ts";
 import { DEFAULT_SPEC, DEVELOPMENT_SEED, M2_SEEDS, PRESETS } from "../core/config.ts";
 import type { ScenarioSpec } from "../core/contract.ts";
 import { isM2Recording, matchingPreset, withPreset } from "../core/scenario.ts";
+import { docUrl } from "../data/published.ts";
 import type { NoiseControl } from "./controls-fields.ts";
 import { noiseControl, numberField } from "./controls-fields.ts";
 import type { FaultEdit } from "./controls-model.ts";
@@ -24,7 +25,7 @@ import { faultLabel, faultRange, listFaults, toSeconds } from "./timeline-model.
 type NoiseKey = "gpsNoiseStdM" | "wheelNoiseStdMps" | "gyroNoiseStdRadps" | "gyroBiasRadps";
 type Faults = Pick<ScenarioSpec, "outages" | "offsets">;
 
-const M2_REPORT = "https://github.com/rzcheng/Navtrace/blob/main/docs/m2_results.md";
+const M2_REPORT = docUrl("m2_results.md");
 const FAULT_SECONDS = 10;
 const MAX_OFFSET_M = 100;
 
@@ -166,15 +167,15 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
     apply(addOffset(spec(), nextFixUs(app.store.get().timeS), durationS, vector.dx, vector.dy));
   }
 
-  const dropButton = el("button", { class: "btn btn-primary", type: "button" }, "Drop GPS");
+  const dropButton = el("button", { class: "btn", type: "button" }, "Drop GPS");
   dropButton.addEventListener("click", () => {
     const durationS = dropFor.read();
     if (durationS === null) return dropFor.input.focus();
     apply(dropGps(spec(), nextFixUs(app.store.get().timeS), durationS));
   });
-  const spikeButton = el("button", { class: "btn btn-primary", type: "button" }, "Add a spike");
+  const spikeButton = el("button", { class: "btn", type: "button" }, "Add a spike");
   spikeButton.addEventListener("click", () => add("one fix"));
-  const offsetButton = el("button", { class: "btn btn-primary", type: "button" }, "Add an offset");
+  const offsetButton = el("button", { class: "btn", type: "button" }, "Add an offset");
   offsetButton.addEventListener("click", () => {
     const durationS = offsetFor.read();
     if (durationS === null) return offsetFor.input.focus();

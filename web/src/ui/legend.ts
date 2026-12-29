@@ -20,8 +20,11 @@ const ROOMY = "(min-width: 900px) and (min-height: 760px)";
 
 let instances = 0;
 
-/** Path legend that doubles as visibility and camera controls. */
-export function mountLegend(root: HTMLElement, app: App): Mounted {
+/**
+ * Path legend that doubles as visibility and camera controls. startOpen false
+ * keeps it to one row until someone opens it, for stages with little free room.
+ */
+export function mountLegend(root: HTMLElement, app: App, { startOpen = true } = {}): Mounted {
   const { store } = app;
   const group = `legend-${++instances}`;
   const stops: (() => void)[] = [];
@@ -40,7 +43,8 @@ export function mountLegend(root: HTMLElement, app: App): Mounted {
         {
           class: "legend-toggle",
           type: "button",
-          "aria-label": `Show ${name}`,
+          // The spoken name must contain the short form shown on small windows.
+          "aria-label": name.includes(short) ? `Show ${name}` : `Show ${name}, ${short}`,
           onclick: () => {
             const { visible } = store.get();
             store.set({ visible: { ...visible, [id]: !visible[id] } });
@@ -143,9 +147,9 @@ export function mountLegend(root: HTMLElement, app: App): Mounted {
     expand.textContent = open ? "Less" : "View";
   };
   expand.addEventListener("click", () => setOpen(!open));
-  const onResize = () => setOpen(roomy.matches);
+  const onResize = () => setOpen(roomy.matches && (startOpen || open));
   roomy.addEventListener("change", onResize);
-  setOpen(roomy.matches);
+  setOpen(roomy.matches && startOpen);
 
   root.append(panel);
 

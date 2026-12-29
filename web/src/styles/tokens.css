@@ -88,6 +88,7 @@ body {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+    /* A tiny duration would still hand inherited changes down one level per frame. */
+    transition: none !important;
   }
 }

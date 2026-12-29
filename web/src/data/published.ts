@@ -10,6 +10,7 @@
  */
 
 export type DocName =
+  | "model.md"
   | "m2_results.md"
   | "m2_protocol.md"
   | "m3_results.md"

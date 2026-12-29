@@ -4,6 +4,8 @@
  * timeline stays docked at the bottom.
  */
 .compare {
+  /* Keeps hidden text for screen readers inside this scroller. */
+  position: relative;
   background: var(--paper);
 }
 .compare-page {
@@ -431,6 +433,9 @@
 
 /* -------------------------------------------------------------------- phone */
 @media (max-width: 719px) {
+  .compare-reruns p {
+    flex-basis: 100%;
+  }
   .compare-top {
     grid-template-columns: minmax(0, 1fr);
     padding: var(--gap-4);

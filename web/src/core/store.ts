@@ -21,7 +21,10 @@ export class Store {
     const changed = (Object.keys(patch) as (keyof AppState)[]).some((k) => previous[k] !== next[k]);
     if (!changed) return;
     this.state = next;
-    for (const listener of [...this.listeners]) listener(next, previous);
+    for (const listener of [...this.listeners]) {
+      // One listener may remove another, such as a view that is being replaced.
+      if (this.listeners.has(listener)) listener(next, previous);
+    }
   }
 
   subscribe(listener: Listener): () => void {

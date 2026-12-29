@@ -5,8 +5,9 @@ import { DEFAULT_SPEC, M2_SEEDS, PRESETS } from "../core/config.ts";
 import { METHODS } from "../core/contract.ts";
 import type { AppState, PathId, RunResult, ScenarioSpec } from "../core/contract.ts";
 import { isM2Recording, matchingPreset } from "../core/scenario.ts";
-import { M2_FAILURE } from "../data/published.ts";
-import type { Cited, Figure, TourDoc, TourStep, TourTrack } from "../data/tour.ts";
+import { M2_FAILURE, docUrl } from "../data/published.ts";
+import type { DocName } from "../data/published.ts";
+import type { Cited, Figure, TourStep, TourTrack } from "../data/tour.ts";
 import {
   MAIN_TRACK,
   SIDE_TRACK,
@@ -15,7 +16,6 @@ import {
   digitsOf,
   liveText,
   shownText,
-  tourDocUrl,
   verdictAt,
 } from "../data/tour.ts";
 import { createStage } from "../scene/stage.ts";
@@ -37,7 +37,9 @@ const FIGURE_PERIOD_MS = 80;
 
 const live = () => el("span", { class: "tag-live" }, "Live demo");
 const study = () => el("span", { class: "tag-study" }, "Published study");
-const docLink = (doc: TourDoc) => el("a", { href: tourDocUrl(doc), target: "_blank", rel: "noreferrer" }, doc);
+const docLink = (doc: DocName) => el("a", { href: docUrl(doc), target: "_blank", rel: "noreferrer" }, doc);
+/** Keeps a time and its unit on one line. */
+const keepUnits = (text: string) => text.replace(/(\d) s\b/g, "$1\u00a0s");
 /** "at 45 s", "at 44.8 s": hundredths only where they matter. */
 const at = (timeS: number) => `at ${Number(timeS.toFixed(2))} s`;
 
@@ -319,7 +321,7 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
     return el(
       "tr",
       { "data-lead": lead },
-      el("th", { scope: "row" }, item.label, item.unit && el("span", { class: "tour-unit" }, ` (${item.unit})`), isNis && verdict(item.atS)),
+      el("th", { scope: "row" }, keepUnits(item.label), item.unit && el("span", { class: "tour-unit" }, ` (${item.unit})`), isNis && verdict(item.atS)),
       el("td", {}, value),
       anyPublished &&
         el(

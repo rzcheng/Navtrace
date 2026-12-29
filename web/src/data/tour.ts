@@ -27,17 +27,15 @@ const RETURN_WINDOW: Pick<RecoveryWindow, "referenceUs" | "observationEndUs"> = 
   observationEndUs: 60_000_000,
 };
 
-export type TourDoc = DocName | "model.md";
-
 export interface Cited {
-  doc: TourDoc;
+  doc: DocName;
   /** Exact piece of the report, on one line. */
   quote: string;
   /** The value as the report prints it. */
   text: string;
 }
 
-const cite = (doc: TourDoc, quote: string, text: string): Cited => ({ doc, quote, text });
+const cite = (doc: DocName, quote: string, text: string): Cited => ({ doc, quote, text });
 
 /** A printed number for display: with a leading zero if the report left it out. */
 export const shownText = (text: string) => text.replace(/^([-\u2212]?)\./, "$10.").replace("-", "\u2212");
@@ -713,4 +711,3 @@ export const SIDE_TRACK: TourTrack = {
 
 export const TRACKS: Record<TourTrack["id"], TourTrack> = { main: MAIN_TRACK, side: SIDE_TRACK };
 
-export const tourDocUrl = (doc: TourDoc) => `https://github.com/rzcheng/Navtrace/blob/main/docs/${doc}`;

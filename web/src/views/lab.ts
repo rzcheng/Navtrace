@@ -275,11 +275,8 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
   // -------------------------------------------------------------- mounting
 
   parts.push(createStage(stage, app, { panes: [{ id: "lab", label: "", methods: METHODS }] }));
-  parts.push(mountLegend(legend, app));
   // Next to two panels the open legend would cover the start of the track.
-  if (!window.matchMedia(LEGEND_ROOM).matches) {
-    legend.querySelector<HTMLButtonElement>('.legend-expand[aria-expanded="true"]')?.click();
-  }
+  parts.push(mountLegend(legend, app, { startOpen: window.matchMedia(LEGEND_ROOM).matches }));
   parts.push(mountTimeline(timeline, app));
   parts.push(mountControls(controls, app));
   render();

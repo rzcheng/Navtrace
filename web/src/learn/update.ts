@@ -436,14 +436,14 @@ function createRealUpdate() {
     const label = (text: string, x: number, y: number, dx: number, dy: number) =>
       svg("text", {
         class: "learn-update-name",
-        x: x + dx * 14,
+        x: x + dx * 22,
         y: y + dy * 18 + 5,
         "text-anchor": Math.abs(dx) < 0.4 ? "middle" : dx > 0 ? "start" : "end",
       }, text);
 
     const bar = [50, 20, 10, 5, 2, 1, 0.5, 0.2].find((m) => m * scale <= width / 3) ?? 0.1;
     const barY = HEIGHT - 18;
-    // "After" goes to whichever side of the line points up the page.
+    // "Before" and "After" sit on opposite sides of the line, clear of each other.
     const side = ux > 0 ? 1 : -1;
     drawing.append(
       outline(fix, "fix"),
@@ -454,7 +454,7 @@ function createRealUpdate() {
       svg("circle", { class: "learn-update-start", cx: bx, cy: by, r: 6 }),
       svg("path", { class: "learn-update-fixmark", d: `M${fx} ${fy - 9}l9 9l-9 9l-9 -9Z` }),
       svg("circle", { class: "learn-update-end", cx: ax, cy: ay, r: 7 }),
-      label("Before", bx, by, -ux, -uy),
+      label("Before", bx, by, -uy * side, ux * side),
       label("GPS fix", fx, fy, ux, uy),
       label("After", ax, ay, uy * side, -ux * side),
       svg("path", { class: "learn-update-scale", d: `M16 ${barY - 5}v5h${bar * scale}v-5` }),
