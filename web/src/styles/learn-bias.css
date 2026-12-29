@@ -1,0 +1,304 @@
+/* Explainer: GPS over time separates turn rate from gyro bias. */
+.lbias {
+  container: lbias / inline-size;
+  display: grid;
+  gap: var(--gap-5);
+}
+.lbias-intro,
+.lbias-text {
+  display: grid;
+  gap: var(--gap-3);
+  align-content: start;
+}
+.lbias-intro {
+  gap: var(--gap-4) var(--gap-6);
+}
+.lbias-equation {
+  display: grid;
+  gap: var(--gap-2);
+  align-content: end;
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+.lbias-formula {
+  color: var(--ink);
+  font-size: var(--step-1);
+  font-weight: 600;
+}
+.lbias-equation dl {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.lbias-equation dl > div {
+  display: grid;
+  grid-template-columns: 3em minmax(0, 1fr);
+}
+.lbias-equation dt {
+  color: var(--ink);
+  font-weight: 600;
+}
+.lbias-equation dd {
+  margin: 0;
+}
+
+.lbias-figure {
+  display: grid;
+  gap: var(--gap-5) var(--gap-6);
+  margin: 0;
+}
+
+/* ----------------------------------------------------------------- slider */
+.lbias-control .tag-live {
+  margin-bottom: var(--gap-3);
+}
+.lbias-control-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--gap-3);
+}
+.lbias-control-head label {
+  font-weight: 700;
+}
+.lbias-chosen {
+  font-size: var(--step-2);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.lbias-control input {
+  display: block;
+  height: var(--target);
+  margin: 0;
+}
+.lbias-ticks {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0;
+  color: var(--ink-2);
+  font-size: var(--step--1);
+  line-height: 1;
+}
+/* Each number is centered under the thumb position it names. */
+.lbias-ticks span {
+  width: 16px;
+  text-align: center;
+}
+.lbias-status {
+  font-weight: 700;
+}
+.lbias-status[hidden] {
+  display: none;
+}
+
+/* ------------------------------------------------------------ bias charts */
+.lbias-charts {
+  display: grid;
+  gap: var(--gap-4);
+  align-content: start;
+}
+.lbias-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-1) var(--gap-4);
+  margin: 0;
+  padding: 0;
+  font-size: var(--step--1);
+  line-height: 1.35;
+  list-style: none;
+}
+.lbias-key li {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-2);
+}
+.lbias-swatch {
+  flex: none;
+}
+.lbias-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--gap-3);
+}
+.lbias-value {
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+.lbias-value .num {
+  color: var(--ink);
+  font-weight: 600;
+}
+.lbias-plot {
+  height: 176px;
+  overflow: hidden;
+}
+.lbias-plot svg {
+  display: block;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* Sideways drags move the last fix; vertical swipes still scroll the page. */
+.lbias-plot.is-draggable {
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+.lbias-plot text {
+  fill: var(--ink-2);
+  font: 500 var(--step--1) / 1 var(--font);
+}
+.lbias-plot .lbias-note {
+  fill: var(--ink);
+  font-weight: 700;
+}
+.lbias-grid {
+  stroke: var(--line);
+}
+.lbias-silent {
+  fill: var(--paper-2);
+}
+.lbias-band {
+  fill: var(--ekf);
+  fill-opacity: 0.22;
+}
+.lbias-line {
+  fill: none;
+  stroke: var(--ekf);
+  stroke-linejoin: round;
+  stroke-width: 2.5;
+}
+.lbias-true {
+  fill: none;
+  stroke: var(--ink);
+  stroke-dasharray: 6 4;
+  stroke-width: 1.5;
+}
+.lbias-stop {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+.lbias-knob {
+  fill: var(--signal);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+/* ---------------------------------------------------------------- the road */
+.lbias-road {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--gap-3);
+}
+.lbias-tarmac {
+  position: relative;
+  min-height: 300px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--tarmac);
+}
+/* Out of flow, so the drawing never holds the box open when it shrinks. */
+.lbias-tarmac svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.lbias-tarmac text {
+  fill: var(--paint);
+  stroke: var(--tarmac);
+  stroke-linejoin: round;
+  stroke-width: 4px;
+  paint-order: stroke;
+  font: 600 var(--step--1) / 1 var(--font);
+}
+.lbias-path {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-width: 3.5;
+}
+.lbias-path.is-truth {
+  stroke: var(--paint);
+  stroke-width: 7;
+}
+.lbias-path.is-dr {
+  stroke: var(--dr-stage);
+  stroke-dasharray: 3 5;
+}
+.lbias-path.is-ekf {
+  stroke: var(--ekf-stage);
+}
+.lbias-fix {
+  fill: var(--on-tarmac-2);
+}
+.lbias-robot rect {
+  stroke: var(--tarmac-deep);
+  stroke-width: 1.5;
+}
+.lbias-robot path {
+  fill: none;
+  stroke: var(--tarmac-deep);
+  stroke-width: 2;
+}
+.lbias-robot.is-truth rect {
+  fill: var(--paint);
+}
+.lbias-robot.is-dr rect {
+  fill: var(--dr-stage);
+}
+.lbias-robot.is-ekf rect {
+  fill: var(--ekf-stage);
+}
+.lbias-mark {
+  fill: none;
+  stroke: var(--paint);
+  stroke-width: 1.5;
+}
+
+.lbias-table th,
+.lbias-table td {
+  padding: 6px 0 6px var(--gap-3);
+}
+.lbias-table th:first-child,
+.lbias-table td:first-child {
+  padding-left: 0;
+}
+.lbias-table thead {
+  vertical-align: bottom;
+}
+.lbias-table thead th {
+  color: var(--ink-2);
+  font-size: var(--step--1);
+  font-weight: 500;
+  line-height: 1.3;
+}
+.lbias-table td:first-child,
+.lbias-table tbody th {
+  font-weight: 700;
+  line-height: 1.3;
+}
+.lbias-name {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-2);
+}
+.lbias-pathkey {
+  flex: none;
+  fill: none;
+  stroke-width: 3.5;
+}
+
+@container lbias (min-width: 760px) {
+  .lbias-intro {
+    grid-template-columns: minmax(0, 1fr) 250px;
+  }
+  .lbias-figure {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .lbias-control,
+  .lbias-status,
+  .lbias-figure figcaption {
+    grid-column: 1 / -1;
+  }
+}
