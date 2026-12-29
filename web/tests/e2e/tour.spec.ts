@@ -44,7 +44,7 @@ async function checkCard(lab: LabPage): Promise<void> {
   const hidden = await card(lab).evaluate((node) => node.scrollHeight - node.clientHeight);
   expect(hidden, "pixels of the card out of view").toBeLessThanOrEqual(0);
   const { seed } = await lab.spec();
-  await expect(card(lab)).toContainText(`Reproduction of studied seed ${seed}.`);
+  await expect(card(lab)).toContainText(`Reproduction of M2 seed ${seed}, not new evidence.`);
   await expect(card(lab).locator(".tag-live:visible").first()).toBeVisible();
 }
 
@@ -66,6 +66,9 @@ test("the tour walks to the end, its rerun matches the reports, and leaving rest
     if (i < MAIN_TRACK.steps.length - 1) await next.click();
   }
   await expect(next).toBeHidden();
+  // The last step has the longest key, still on one line.
+  const rows = await page.locator(".tour-key").evaluate((key) => new Set([...key.children].map((item) => (item as HTMLElement).offsetTop)).size);
+  expect(rows).toBe(1);
   expect(compared).toBeGreaterThanOrEqual(10);
 
   // The side trip has a recording of its own.

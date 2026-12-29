@@ -407,6 +407,20 @@
   }
 }
 
+/* The last step names eight things in the width left of the card. */
+@media (min-width: 960px) and (max-width: 1399px) {
+  .tour-key[data-count="4"] .tour-long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .tour-key[data-count="4"] .tour-short {
+    display: inline;
+  }
+}
+
 /* -------------------------------------------------------------------- wide */
 @media (min-width: 960px) {
   .tour {

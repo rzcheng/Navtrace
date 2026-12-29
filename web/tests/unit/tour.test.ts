@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
+import { outsideClaim } from "../../src/charts/model.ts";
 import type { Preset, RunResult } from "../../src/core/contract.ts";
 import { runScenario } from "../../src/core/pipeline.ts";
 import { parsePresets, specFromSettings, withPreset } from "../../src/core/scenario.ts";
@@ -133,6 +134,16 @@ describe("tour values from the compiled filter", () => {
     expect(values(results.get(seed)!).map((value, i) => liveText(value, digitsOf(printed[i]!)))).toEqual(printed);
   });
 
+  it("never shows the truth outside the claim with the error below it", () => {
+    for (const [, { seed }, step] of steps) {
+      if (step.chart?.id !== "uncertainty") continue;
+      const { recording, methods } = results.get(seed)!;
+      const { positionErrorM, majorAxisM } = methods.gated.series;
+      const outside = outsideClaim(recording.truth, methods.gated.run)!;
+      expect(outside.findIndex((out, i) => out === 1 && positionErrorM[i]! < majorAxisM![i]!), step.id).toBe(-1);
+    }
+  });
+
   it("neither EKF stayed within 1 m for 2 s after 45 s", () => {
     const window = { referenceUs: 45_000_000, observationEndUs: 60_000_000 };
     for (const { methods } of results.values()) {
@@ -150,6 +161,8 @@ describe("tour values from the compiled filter", () => {
     expect(verdictAt(main, 45)).toBe("rejected");
     expect(verdictAt(side, 40)).toBe("rejected");
     expect(verdictAt(side, 45)).toBe("rejected");
+    // The bias estimate of the side trip has the wrong sign after two seconds.
+    expect(Math.sign(side.methods.gated.run.bias[199]!)).toBe(-Math.sign(side.recording.spec.gyroBiasRadps));
     // No fix arrives during the outage.
     expect(verdictAt(main, 39.8)).toBeNull();
     // Good GPS stays out in the side trip too: all 76 fixes.

@@ -375,7 +375,7 @@ export const MAIN_TRACK: TourTrack = {
       id: "lockout",
       heading: "Every good fix after that is rejected too",
       text:
-        "A rejected fix corrects nothing, so the next one fails too. The gated EKF does not recover in this run, which ends at 60 s.",
+        "A rejected fix corrects nothing, so the filter stays in the wrong place and rejects the next one. It does not recover in this run, which ends at 60 s.",
       facts: [cite(M2, ALL_REJECTED, "60")],
       fromS: 45,
       toS: 60,
@@ -466,8 +466,8 @@ export const SIDE_TRACK: TourTrack = {
       id: "side-drift",
       heading: "Another seed drifts much further",
       text:
-        "Same track and GPS faults, different sensor noise. After two seconds of GPS its bias estimate has the wrong sign: the true bias is +0.015\u00a0rad/s.",
-      facts: [cite(M2, "bias was -0.004381 rad/s versus simulated +0.015 rad/s; only two seconds of GPS", "0.015")],
+        "Same track and GPS faults, different sensor noise. After two seconds of GPS its bias estimate has the wrong sign.",
+      facts: [],
       fromS: 2,
       toS: 39.99,
       speed: 8,
@@ -491,7 +491,9 @@ export const SIDE_TRACK: TourTrack = {
           read: (result, timeS) => result.methods.gated.run.bias[sample(timeS)]!,
         },
       ],
-      chart: { id: "uncertainty", methods: ["gated"] },
+      // Not the claimed 95%: that is the long side of the ellipse, and here the
+      // truth is outside across the thin side, which the next step explains.
+      chart: { id: "bias", methods: ["gated"] },
     },
     {
       id: "side-rejected",

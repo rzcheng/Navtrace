@@ -56,7 +56,7 @@ const MARKS: Record<Mark, { name: string; short: string }> = {
   used: { name: "Fix used", short: "Used" },
   rejected: { name: "Fix rejected", short: "Rejected" },
   lost: { name: "Fix lost", short: "Lost" },
-  shifted: { name: "Shifted fix, arrow to truth", short: "Shifted, arrow to truth" },
+  shifted: { name: "Shifted fix", short: "Shifted" },
 };
 
 /** Kinds of GPS marks that a step adds to the track. A step that stands still at the end shows them all. */
@@ -230,10 +230,12 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
   function showSource(): void {
     const { facts, figures: items } = step();
     const docs = [...new Set([...items.flatMap((item) => item.published ?? []), ...facts].map((c) => c.doc))];
+    // The study the run comes from, where the step quotes nothing.
+    if (docs.length === 0) docs.push("m2_results.md");
     source.replaceChildren(
       // With no figures to carry the tag, it goes with the run itself.
       items.length === 0 ? live() : "",
-      ` Reproduction of studied seed ${track.seed}. `,
+      ` Reproduction of M2 seed ${track.seed}, not new evidence. `,
       ...docs.flatMap((doc, i) => [i > 0 ? ", " : "Source: ", docLink(doc)]),
     );
   }
