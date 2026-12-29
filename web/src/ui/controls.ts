@@ -1,9 +1,11 @@
 import "../styles/controls.css";
 import type { App, Mounted } from "../core/app.ts";
 import { DURATION_S } from "../core/app.ts";
-import { DEFAULT_SPEC, DEVELOPMENT_SEED, M2_SEEDS, PRESETS } from "../core/config.ts";
+import { DEFAULT_SPEC, DEVELOPMENT_SEED, M2_SEEDS, PRESETS, publishedStudy } from "../core/config.ts";
 import type { ScenarioSpec } from "../core/contract.ts";
-import { isM2Recording, matchingPreset, withPreset } from "../core/scenario.ts";
+import type { Study } from "../core/scenario.ts";
+import { matchingPreset, withPreset } from "../core/scenario.ts";
+import type { DocName } from "../data/published.ts";
 import { docUrl } from "../data/published.ts";
 import type { NoiseControl } from "./controls-fields.ts";
 import { noiseControl, numberField } from "./controls-fields.ts";
@@ -21,13 +23,13 @@ import {
   randomSeed,
 } from "./controls-model.ts";
 import { offsetPad } from "./controls-pad.ts";
-import { el, svg } from "./dom.ts";
+import { el } from "./dom.ts";
 import { MAX_OFFSET_M, faultLabel, faultRange, listFaults, toSeconds } from "./timeline-model.ts";
 
 type NoiseKey = "gpsNoiseStdM" | "wheelNoiseStdMps" | "gyroNoiseStdRadps" | "gyroBiasRadps";
 type Faults = Pick<ScenarioSpec, "outages" | "offsets">;
+type TabId = "faults" | "noise" | "seed";
 
-const M2_REPORT = docUrl("m2_results.md");
 const FAULT_SECONDS = 10;
 /** A new message lets the second click of a double click through to the button. */
 const DOUBLE_CLICK_MS = 500;
@@ -64,10 +66,10 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
     "p",
     { class: "controls-reproduction small", role: "status" },
   );
-  const reproductionText = [
+  const reproductionText = ({ name, report }: Study) => [
     el("strong", {}, "Published study recording."),
-    " This regenerates a recording from the M2 study. It is a reproduction, not new evidence. ",
-    el("a", { href: M2_REPORT, target: "_blank", rel: "noopener" }, "Read the M2 report"),
+    ` This regenerates a recording from the ${name} study. It is a reproduction, not new evidence. `,
+    el("a", { href: docUrl(report as DocName), target: "_blank", rel: "noopener" }, `Read the ${name} report`),
   ];
 
   // --------------------------------------------------------------- faults
@@ -87,9 +89,9 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
     numberField({ id, label, unit: "m", min: -MAX_OFFSET_M, max: MAX_OFFSET_M, value, help: OFFSET_LIMITS });
   const east = axis("controls-east", "East", first.dx);
   const north = axis("controls-north", "North", first.dy);
-  const vectorText = el("p", { class: "controls-vector-text small" });
+  const vectorText = el("p", { id: "controls-shift" });
   const showVector = (dx: number, dy: number) => {
-    vectorText.textContent = describeOffset(dx, dy);
+    vectorText.textContent = `Spikes and offsets move GPS ${describeOffset(dx, dy)}.`;
   };
   const pad = offsetPad((dx, dy) => {
     east.write(dx);
@@ -135,9 +137,24 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
     announcer.textContent = message;
     saidBox.hidden = message === "";
     undoButton.hidden = !last;
-    undoButton.textContent = refused ? "Undo last change" : "Undo";
+    undoButton.textContent = refused ? "Undo last" : "Undo";
     playButton.hidden = !last?.canPlay || app.store.get().playing;
     showButtons();
+    if (row) uncover(row);
+  }
+
+  /**
+   * Stuck to the bottom edge, the message can lie on the row that was pressed.
+   * Scrolling by just the shortfall puts the row directly above it.
+   */
+  function uncover(row: HTMLElement): void {
+    const scroller = scrollerOf(panel);
+    const isPage = scroller === document.scrollingElement;
+    const edge = (isPage ? 0 : scroller.getBoundingClientRect().top) + scroller.clientHeight;
+    const gap = parseFloat(getComputedStyle(saidBox.parentElement!).rowGap) || 0;
+    const margin = parseFloat(getComputedStyle(saidBox).bottom) || 0;
+    const short = row.getBoundingClientRect().bottom + gap + saidBox.offsetHeight + margin - edge;
+    if (short > 0) scroller.scrollBy({ top: short, behavior: "instant" });
   }
 
   const showButtons = () => {
@@ -278,69 +295,62 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
   });
   const resetSaid = el("p", { class: "small", role: "status" });
 
-  // --------------------------------------------------------------- layout
+  // ----------------------------------------------------------------- tabs
 
-  const section = (title: string, note: HTMLElement | null, open: boolean, ...children: Node[]) =>
-    el(
-      "details",
-      { class: "controls-section", open },
-      el(
-        "summary",
-        {},
-        el("h2", {}, title),
-        note,
-        svg(
-          "svg",
-          { viewBox: "0 0 16 16", width: 16, height: 16, "aria-hidden": "true" },
-          svg("path", { d: "M3 5.5 8 10.5 13 5.5", fill: "none", stroke: "currentColor", "stroke-width": 2 }),
-        ) as unknown as Node,
-      ),
-      el("div", { class: "controls-body" }, ...children),
-    );
+  // Three names that stay in sight, so noise and seed are found at first look.
+  const faultNote = el("span", { class: "controls-note" });
   const noiseNote = el("span", { class: "controls-note" });
   const seedNote = el("span", { class: "controls-note" });
-
-  const panel = el(
-    "section",
-    { class: "controls", "aria-label": "Simulation controls" },
-    el(
-      "div",
-      { class: "controls-scenario" },
-      el("div", { class: "field" }, el("label", { for: "controls-scenario" }, "Scenario"), scenario),
-      summary,
-      reproduction,
+  const tab = (id: TabId, name: string, note: HTMLElement, ...children: Node[]) => ({
+    button: el(
+      "button",
+      {
+        class: "controls-tab",
+        type: "button",
+        role: "tab",
+        id: `controls-tab-${id}`,
+        "aria-controls": `controls-panel-${id}`,
+        onclick: () => select(id),
+      },
+      el("span", { class: "controls-tab-name" }, name),
+      " ",
+      note,
     ),
-    section(
-      "Break the GPS",
-      null,
-      true,
+    body: el(
+      "div",
+      { class: "controls-body", role: "tabpanel", id: `controls-panel-${id}`, "aria-labelledby": `controls-tab-${id}` },
+      ...children,
+    ),
+    id,
+  });
+
+  const tabs = [
+    tab(
+      "faults",
+      "GPS faults",
+      faultNote,
       el("div", {}, startLine, startHint),
       dropRow,
       dropFor.error,
+      spikeRow,
+      offsetRow,
+      offsetFor.error,
+      vectorText,
       el(
         "div",
-        { class: "controls-shift", role: "group", "aria-label": "Shift the reported position" },
-        el("p", {}, "Or shift where GPS says the robot is:"),
-        el(
-          "div",
-          { class: "controls-vector" },
-          pad.node,
-          el("div", { class: "field" }, east.label, east.input),
-          el("div", { class: "field" }, north.label, north.input),
-          vectorText,
-        ),
-        east.error,
-        north.error,
-        spikeRow,
-        offsetRow,
-        offsetFor.error,
+        { class: "controls-vector", role: "group", "aria-labelledby": "controls-shift" },
+        pad.node,
+        el("div", { class: "field" }, east.label, east.input),
+        el("div", { class: "field" }, north.label, north.input),
       ),
+      east.error,
+      north.error,
       clearButton,
     ),
-    section(
-      "Sensor noise",
+    tab(
+      "noise",
+      "Noise",
       noiseNote,
-      false,
       el(
         "p",
         { class: "muted small" },
@@ -349,10 +359,10 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
       ...NOISE.map(({ key }) => noise[key].node),
       el("p", { class: "muted small" }, "The filter is never told the true bias. It has to estimate it."),
     ),
-    section(
+    tab(
+      "seed",
       "Seed",
       seedNote,
-      false,
       el("p", { class: "muted small" }, "The seed picks the random noise. The same seed always gives the same recording."),
       el("div", { class: "controls-seed" }, el("div", { class: "field" }, seedField.label, seedField.input), newSeed),
       seedField.error,
@@ -369,11 +379,70 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
         ...picks.slice(1),
       ),
     ),
+  ];
+  const tablist = el(
+    "div",
+    { class: "controls-tablist", role: "tablist", "aria-label": "What to change" },
+    ...tabs.map(({ button }) => button),
+  );
+  const tabRow = el("div", { class: "controls-tabs" }, tablist);
+
+  function select(id: TabId, focus = false): void {
+    for (const { id: each, button, body } of tabs) {
+      const chosen = each === id;
+      button.setAttribute("aria-selected", String(chosen));
+      button.tabIndex = chosen ? 0 : -1;
+      body.hidden = !chosen;
+      if (!chosen) continue;
+      if (focus) button.focus({ preventScroll: true });
+      // Start at the top of the new settings if the last ones were scrolled.
+      const hiddenPx = tabRow.getBoundingClientRect().bottom - body.getBoundingClientRect().top;
+      if (hiddenPx > 0) scrollerOf(panel).scrollBy({ top: -hiddenPx, behavior: "instant" });
+    }
+  }
+  tablist.addEventListener("keydown", (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const at = tabs.findIndex(({ body }) => !body.hidden);
+    const next: Record<string, number> = {
+      ArrowRight: (at + 1) % tabs.length,
+      ArrowLeft: (at + tabs.length - 1) % tabs.length,
+      Home: 0,
+      End: tabs.length - 1,
+    };
+    const target = next[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    select(tabs[target]!.id, true);
+  });
+
+  // --------------------------------------------------------------- layout
+
+  const end = el("div", { class: "controls-end" });
+  const panel = el(
+    "section",
+    { class: "controls", "aria-label": "Simulation controls" },
+    el(
+      "div",
+      { class: "controls-scenario" },
+      el("div", { class: "field" }, el("label", { for: "controls-scenario" }, "Scenario"), scenario),
+      summary,
+      reproduction,
+    ),
+    tabRow,
+    ...tabs.map(({ body }) => body),
     el("div", { class: "controls-foot" }, resetButton, resetSaid),
+    announcer,
+    end,
+    el("div", { class: "controls-more" }),
   );
   root.append(panel);
   dropRow.after(saidBox);
-  panel.append(announcer);
+  select("faults");
+
+  // A shadow along the bottom edge says that there is more below.
+  const more = new IntersectionObserver(([entry]) => panel.toggleAttribute("data-more", !entry!.isIntersecting));
+  more.observe(end);
+  stops.push(() => more.disconnect());
 
   // -------------------------------------------------------------- updates
 
@@ -409,9 +478,7 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
               ? `${faults.length} GPS faults, shown on the timeline.`
               : faults.map((fault) => `${faultLabel(fault)}, ${faultRange(fault)}.`).join(" ");
 
-        const isStudy = isM2Recording(current, DEFAULT_SPEC, PRESETS, M2_SEEDS);
-        if (isStudy !== reproduction.hasChildNodes()) reproduction.replaceChildren(...(isStudy ? reproductionText : []));
-
+        faultNote.textContent = faults.length === 0 ? "None" : faults.length === 1 ? "1 fault" : `${faults.length} faults`;
         const noiseChanged = NOISE.some(({ key }) => current[key] !== DEFAULT_SPEC[key]);
         noiseNote.textContent = noiseChanged ? "Changed" : "Default";
         // Faults edited elsewhere, such as on the timeline, end the message.
@@ -422,6 +489,10 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
         clearRefusal();
         resetSaid.textContent = "";
       },
+    ),
+    app.store.watch(
+      (s) => publishedStudy(s.spec),
+      (study) => reproduction.replaceChildren(...(study ? reproductionText(study) : [])),
     ),
     app.store.watch(
       (s) => s.spec.seed,
@@ -445,4 +516,12 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
       panel.remove();
     },
   };
+}
+
+/** What scrolls the panel: a box around it, or the page itself on a phone. */
+function scrollerOf(node: HTMLElement): Element {
+  for (let box = node.parentElement; box && box !== document.body; box = box.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(box).overflowY)) return box;
+  }
+  return document.scrollingElement ?? document.documentElement;
 }

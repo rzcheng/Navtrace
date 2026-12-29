@@ -1,5 +1,5 @@
 /** GPS faults, sensor noise and seeds, all through the visible controls. */
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { LabPage } from "./lab-page.ts";
 import { DEVELOPMENT_SEED, expect, test } from "./lab-page.ts";
 
@@ -165,7 +165,7 @@ test("clearing the faults brings back the untouched recording", async ({ lab }) 
 test("sensor noise changes the readings and their stated variance", async ({ lab, page }) => {
   await openNominal(lab);
   const nominal = await lab.digest();
-  await lab.openSection("Sensor noise");
+  await lab.openSection("Noise");
   const box = lab.controls.getByRole("spinbutton", { name: /^GPS noise/ });
   await box.fill("1.5");
   await box.press("Enter");
@@ -227,9 +227,82 @@ test("a new seed changes the run and the same seed repeats it exactly", async ({
   expect(await lab.digest()).not.toBe(other);
 });
 
+/** Share of an element that nothing else covers, from a grid of points. */
+const uncovered = (target: Locator) =>
+  target.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    let seen = 0;
+    for (let i = 0; i < 15; i++) {
+      const x = box.left + (box.width * ((i % 5) + 0.5)) / 5;
+      const y = box.top + (box.height * (Math.floor(i / 5) + 0.5)) / 3;
+      const hit = document.elementFromPoint(x, y);
+      if (hit && node.contains(hit)) seen++;
+    }
+    return seen / 15;
+  });
+
+for (const [width, height] of [
+  [1280, 720],
+  [1440, 900],
+] as const) {
+  test(`a message never covers the button it answers, at ${width} by ${height}`, async ({ lab, page }) => {
+    await page.setViewportSize({ width, height });
+    await openNominal(lab, 10);
+    const drop = lab.controls.getByRole("button", { name: "Drop GPS" });
+    await drop.focus();
+    // The second press is refused, with a longer message.
+    for (const message of ["GPS removed from 10.2 to 20.2 s.", "GPS is already removed from 10.2 to 20.2 s."]) {
+      await page.keyboard.press("Enter");
+      await lab.settled();
+      const said = lab.controls.locator(".controls-said-box");
+      await expect(said).toContainText(message);
+      // Until then clicks pass through it, and so would the points checked here.
+      await expect(said).not.toHaveAttribute("data-new");
+      await expect(drop).toBeFocused();
+      expect(await uncovered(drop), message).toBe(1);
+      expect(await uncovered(lab.controls.getByLabel("Seconds without GPS")), message).toBe(1);
+      expect(await uncovered(said.getByRole("button", { name: /^Undo/ })), message).toBe(1);
+    }
+  });
+
+  test(`faults, noise and seed can all be reached at first look, at ${width} by ${height}`, async ({ lab, page }) => {
+    await page.setViewportSize({ width, height });
+    await openNominal(lab, 0);
+    const tabs = lab.controls.getByRole("tab");
+    await expect(tabs).toHaveText(["GPS faults None", "Noise Default", `Seed ${DEVELOPMENT_SEED}`]);
+    for (const tab of await tabs.all()) expect(await uncovered(tab)).toBe(1);
+    await tabs.first().focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(tabs.nth(1)).toBeFocused();
+    await expect(lab.controls.getByRole("spinbutton", { name: /^GPS noise/ })).toBeVisible();
+    await expect(lab.controls.getByRole("button", { name: "Drop GPS" })).toBeHidden();
+  });
+}
+
+test("a rerun of a published recording names its study", async ({ lab }) => {
+  await lab.open();
+  const note = lab.controls.getByText("Published study recording.");
+  await expect(note).toHaveCount(0);
+  for (const [preset, seed, study] of [
+    ["dropout", 81001, "M3"],
+    ["nominal", 70001, "M2"],
+  ] as const) {
+    await lab.preset(preset, seed);
+    await expect(note.locator("..")).toContainText(
+      `This regenerates a recording from the ${study} study. It is a reproduction, not new evidence.`,
+    );
+    await expect(lab.controls.getByRole("link", { name: `Read the ${study} report` })).toHaveAttribute(
+      "href",
+      `https://github.com/rzcheng/Navtrace/blob/main/docs/${study.toLowerCase()}_results.md`,
+    );
+  }
+  await lab.preset("nominal", 123);
+  await expect(note).toHaveCount(0);
+});
+
 test("there is no control for the filter's own tuning", async ({ lab }) => {
   await lab.open();
-  await lab.openSection("Sensor noise");
+  await lab.openSection("Noise");
   await lab.openSection("Seed");
   const names = await lab.controls
     .locator("input, select")

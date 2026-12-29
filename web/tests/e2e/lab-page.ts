@@ -231,10 +231,9 @@ export class LabPage {
     return this.page.getByRole("region", { name: "Legend and view" });
   }
 
-  /** Opens a folded section of the controls. */
-  async openSection(title: string): Promise<void> {
-    const section = this.controls.locator("details", { has: this.page.getByRole("heading", { name: title }) });
-    if (!(await section.evaluate((node: HTMLDetailsElement) => node.open))) await section.locator("summary").click();
+  /** Shows one group of the controls. Each tab also names the setting in use. */
+  async openSection(title: "GPS faults" | "Noise" | "Seed"): Promise<void> {
+    await this.controls.getByRole("tab", { name: new RegExp(`^${title} `) }).click();
   }
 }
 
