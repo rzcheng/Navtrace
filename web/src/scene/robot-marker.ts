@@ -11,7 +11,7 @@ import {
 } from "three";
 import type { MethodId } from "../core/contract.ts";
 import { IDENTITY } from "../ui/identity.ts";
-import { bodyProfile, extrudeBody, ROBOT_SCALE } from "./robot-model.ts";
+import { ROBOT_SCALE, robotSilhouette } from "./robot-model.ts";
 
 /** Painted parts of each chevron arm, tip to tail. Echoes the chart dashes. */
 const STROKES: Record<MethodId, readonly (readonly [number, number])[]> = {
@@ -48,6 +48,7 @@ export class EstimateMarker {
   private readonly ghost = new Group();
   private readonly arrow: Mesh<BufferGeometry, MeshBasicMaterial>;
   private readonly body: Mesh<BufferGeometry, MeshLambertMaterial>;
+  private readonly near: Mesh<BufferGeometry, MeshBasicMaterial>;
   private readonly edges: LineSegments<EdgesGeometry, LineBasicMaterial>;
 
   constructor(method: MethodId, slot: number) {
@@ -68,7 +69,14 @@ export class EstimateMarker {
     this.arrow.position.y = 0.07;
     this.arrow.renderOrder = 10;
 
-    const shell = extrudeBody(bodyProfile(false), 0.66, 0);
+    const shell = robotSilhouette();
+    // Depth first, so the clear body shows only its near side and not a tangle
+    // of parts behind parts.
+    this.near = new Mesh(
+      shell,
+      new MeshBasicMaterial({ colorWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }),
+    );
+    this.near.renderOrder = 11;
     this.body = new Mesh(
       shell,
       new MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.35, transparent: true, depthWrite: false }),
@@ -79,7 +87,7 @@ export class EstimateMarker {
       new LineBasicMaterial({ color, transparent: true, depthWrite: false, toneMapped: false }),
     );
     this.edges.renderOrder = 13;
-    this.ghost.add(this.body, this.edges);
+    this.ghost.add(this.near, this.body, this.edges);
     this.ghost.scale.setScalar(ROBOT_SCALE);
     this.object.add(this.arrow, this.ghost);
   }
@@ -92,7 +100,7 @@ export class EstimateMarker {
   }
 
   dispose(): void {
-    for (const mesh of [this.arrow, this.body, this.edges]) {
+    for (const mesh of [this.arrow, this.near, this.body, this.edges]) {
       mesh.geometry.dispose();
       mesh.material.dispose();
     }

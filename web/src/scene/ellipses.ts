@@ -2,9 +2,7 @@ import {
   CircleGeometry,
   Color,
   DynamicDrawUsage,
-  GreaterDepth,
   Group,
-  LessEqualDepth,
   Mesh,
   MeshBasicMaterial,
   Vector3,
@@ -23,6 +21,11 @@ import { toScene } from "./layer.ts";
 
 /** A faint past ellipse stays on the ground at every multiple of this time. */
 export const GHOST_STEP_S = 5;
+/**
+ * Longer past ellipses are not kept: a few of them cover the whole track with
+ * stripes. The live ellipse and the uncertainty chart still show that growth.
+ */
+export const GHOST_MAX_M = 6;
 
 type FilterId = Exclude<MethodId, "dr">;
 /** Dead reckoning has no covariance, so it never gets an ellipse. */
@@ -45,8 +48,8 @@ const GHOST_PX = 1.25;
 /** Axis ticks reach this far from the edge on screen. */
 const TICK_PX = 5;
 /** Below this semi-major axis on screen, the locator ring helps find it. */
-const LOCATOR_FULL_PX = 5;
-const LOCATOR_GONE_PX = 7;
+const LOCATOR_FULL_PX = 12;
+const LOCATOR_GONE_PX = 16;
 const LOCATOR_RADIUS_PX: Record<FilterId, number> = { ekf: 13, gated: 18 };
 
 // ---------------------------------------------------------------- geometry
@@ -287,16 +290,13 @@ class FilterEllipse {
       polygonOffsetFactor: -4,
       polygonOffsetUnits: -4,
     };
-    const edge = new LineMaterial({ ...base, linewidth: EDGE_PX, depthFunc: LessEqualDepth });
-    // A small ellipse can lie wholly under the robot, so the part of the edge
-    // behind something solid is still drawn, only fainter.
-    const covered = new LineMaterial({ ...base, linewidth: EDGE_PX, opacity: 0.5, depthFunc: GreaterDepth });
+    const edge = new LineMaterial({ ...base, linewidth: EDGE_PX });
     // Mixed with the tarmac color instead of made transparent: transparent
     // pieces would show a darker bead at every joint.
     const faint = new Color(color).lerp(new Color("#34363a"), 0.55);
     const ghost = new LineMaterial({ ...base, color: faint, linewidth: GHOST_PX });
     const ring = new LineMaterial({ color, linewidth: 1.5, transparent: true, depthTest: false, depthWrite: false });
-    this.materials = [edge, covered, ghost, ring];
+    this.materials = [edge, ghost, ring];
 
     const ghostCount = Math.floor(DURATION_US / 1e6 / GHOST_STEP_S);
     this.ghostBuffer = new SegmentBuffer(ghostCount * MAX_SEGMENTS);
@@ -304,7 +304,7 @@ class FilterEllipse {
     this.locator.frustumCulled = false;
     this.locator.renderOrder = 20 + order;
 
-    this.live.add(this.fill, lines(this.edgeBuffer, edge, 6 + order), lines(this.edgeBuffer, covered, 14 + order));
+    this.live.add(this.fill, lines(this.edgeBuffer, edge, 6 + order));
     this.live.add(this.locator);
     this.object.add(lines(this.ghostBuffer, ghost, 4 + order), this.live);
     this.object.name = `ellipse-${method}`;
@@ -323,7 +323,7 @@ class FilterEllipse {
     let end = 0;
     for (let t = GHOST_STEP_S; t <= DURATION_US / 1e6; t += GHOST_STEP_S) {
       const pose = ellipseAt(run, this.rows, t);
-      if (pose) end = writeOutline(this.ghostBuffer.positions, end, pose, this.dashes(pose));
+      if (pose && pose.ellipse.major <= GHOST_MAX_M) end = writeOutline(this.ghostBuffer.positions, end, pose, this.dashes(pose));
       this.ghostEnds.push(end);
     }
     this.ghostBuffer.commit(0);

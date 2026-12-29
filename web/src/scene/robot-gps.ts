@@ -53,3 +53,31 @@ export function readGps(result: RunResult, watched: MethodId | null, timeS: numb
 
   return { state, ageS };
 }
+
+export interface GpsReport {
+  /** What the robot itself shows. */
+  robot: GpsReading;
+  /** What each filter did, for its own sign. Empty when the robot says it all. */
+  verdicts: ReadonlyMap<MethodId, GpsState>;
+}
+
+/**
+ * Who says what about the newest fix. With one GPS filter on show the robot
+ * reports its decision. With several, "GPS rejected" on the robot would read as
+ * a fault of the fix itself, so once any filter turns one down the robot only
+ * says that a fix arrived and each filter answers for itself.
+ */
+export function reportGps(
+  result: RunResult,
+  followed: PathId,
+  methods: readonly MethodId[],
+  visible: Record<PathId, boolean>,
+  timeS: number,
+): GpsReport {
+  const shown = methods.filter((id) => id !== "dr" && visible[id]);
+  if (shown.length < 2) return { robot: readGps(result, shown[0] ?? watchedFilter(followed, methods), timeS), verdicts: new Map() };
+  const readings = shown.map((id) => [id, readGps(result, id, timeS)] as const);
+  const first = readings[0]![1];
+  if (!readings.some(([, { state }]) => state === "rejected")) return { robot: first, verdicts: new Map() };
+  return { robot: { ...first, state: "received" }, verdicts: new Map(readings.map(([id, { state }]) => [id, state])) };
+}

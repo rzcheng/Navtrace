@@ -68,8 +68,8 @@ function merged(parts: BufferGeometry[]): BufferGeometry {
   return geometry;
 }
 
-/** Side view of the body, nose to +x. Wheel arches are optional. */
-export function bodyProfile(arches: boolean): Shape {
+/** Side view of the body, nose to +x, with its wheel arches. */
+function bodyProfile(): Shape {
   const floor = 0.215;
   const shape = new Shape();
   shape.moveTo(-0.485, floor);
@@ -80,18 +80,16 @@ export function bodyProfile(arches: boolean): Shape {
   shape.lineTo(0.455, 0.295);
   shape.quadraticCurveTo(0.485, 0.27, 0.485, 0.24);
   shape.lineTo(0.485, floor);
-  if (arches) {
-    const radius = 0.185;
-    const start = Math.asin((floor - WHEEL_RADIUS) / radius);
-    shape.absarc(AXLE_X, WHEEL_RADIUS, radius, start, Math.PI - start, false);
-    shape.absarc(-AXLE_X, WHEEL_RADIUS, radius, start, Math.PI - start, false);
-  }
+  const radius = 0.185;
+  const start = Math.asin((floor - WHEEL_RADIUS) / radius);
+  shape.absarc(AXLE_X, WHEEL_RADIUS, radius, start, Math.PI - start, false);
+  shape.absarc(-AXLE_X, WHEEL_RADIUS, radius, start, Math.PI - start, false);
   shape.closePath();
   return shape;
 }
 
 /** Extrudes the side view across the robot, centered on its midline. */
-export function extrudeBody(shape: Shape, width: number, bevel: number): BufferGeometry {
+function extrudeBody(shape: Shape, width: number, bevel: number): BufferGeometry {
   const depth = width - 2 * bevel;
   const geometry = new ExtrudeGeometry(shape, {
     depth,
@@ -182,6 +180,27 @@ function softShadow(): CanvasTexture {
   return texture;
 }
 
+/** A plain outline of the robot, for drawing where an estimate puts it. */
+export function robotSilhouette(): BufferGeometry {
+  const wheels = [1, -1].flatMap((x) =>
+    [1, -1].map((side) =>
+      part(
+        new CylinderGeometry(WHEEL_RADIUS, WHEEL_RADIUS, WHEEL_WIDTH, 24),
+        x * AXLE_X,
+        WHEEL_RADIUS,
+        side * HALF_TRACK,
+        Math.PI / 2,
+      ),
+    ),
+  );
+  return merged([
+    part(extrudeBody(bodyProfile(), 2 * HALF_TRACK - WHEEL_WIDTH, 0)),
+    part(new CylinderGeometry(0.02, 0.02, PUCK_Y - DECK_Y, 10), 0, (PUCK_Y + DECK_Y) / 2 - 0.02, 0),
+    part(new CylinderGeometry(0.09, 0.076, 0.06, 24), 0, PUCK_Y, 0),
+    ...wheels,
+  ]);
+}
+
 /** The physical robot. The caller places it at the true pose. */
 export class RobotModel {
   readonly object = new Group();
@@ -211,7 +230,7 @@ export class RobotModel {
     const onNose = (g: BufferGeometry, along: number, z: number, lift: number) =>
       part(g.translate(along, lift, z), 0.393, 0.355, 0, 0, 0, -slope);
 
-    const body = toCreasedNormals(extrudeBody(bodyProfile(true), 0.66, 0.014), 0.7);
+    const body = toCreasedNormals(extrudeBody(bodyProfile(), 0.66, 0.014), 0.7);
     this.add(
       shell,
       part(body),

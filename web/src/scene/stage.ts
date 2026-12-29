@@ -15,6 +15,7 @@ import { createFixes } from "./fixes.ts";
 import type { FrameContext, SceneLayer } from "./layer.ts";
 import { toScene } from "./layer.ts";
 import { createPaths } from "./paths.ts";
+import type { Placed } from "./robot-label.ts";
 import { createRobots } from "./robot.ts";
 
 export interface PaneSpec {
@@ -39,6 +40,9 @@ const ACTION_ASPECT = 1.9;
 const SETTLE_S = 0.35;
 const SIDES = ["left", "right", "top", "bottom"] as const;
 
+/** A shorter pane has no room for the track under its sign, in CSS pixels. */
+const MIN_PANE_PX = 160;
+
 /** Splits the stage into equal panes, whichever way draws the track largest. */
 export function layoutPanes(count: number, width: number, height: number): Rect[] {
   let best = { scale: -1, columns: 1 };
@@ -47,7 +51,8 @@ export function layoutPanes(count: number, width: number, height: number): Rect[
     const w = (width - GAP * (columns - 1)) / columns;
     const rows = count / columns;
     const h = (height - GAP * (rows - 1)) / rows;
-    const scale = Math.min(w / ACTION_ASPECT, h);
+    // Too short is worse than any narrow pane, but still better than nothing.
+    const scale = Math.min(w / ACTION_ASPECT, h) * (h < MIN_PANE_PX ? 1e-3 : 1);
     if (scale > best.scale) best = { scale, columns };
   }
   const rows = count / best.columns;
@@ -150,9 +155,15 @@ export function createStage(root: HTMLElement, app: App, options: { panes: reado
   scene.add(environment.object);
   const views = panes.map((pane) => {
     const group = new Group();
-    const layers: SceneLayer[] = [createPaths, createEllipses, createFixes, createRobots].map((create) =>
-      create({ methods: pane.methods }),
-    );
+    const only = { methods: pane.methods };
+    // The robots place their signs first and the gate's sign keeps clear.
+    const signs: Placed = [];
+    const layers: SceneLayer[] = [
+      createPaths(only),
+      createEllipses(only),
+      createRobots(only, signs),
+      createFixes(only, signs),
+    ];
     group.add(...layers.map((layer) => layer.object));
     scene.add(group);
     return { group, layers };
@@ -215,7 +226,6 @@ export function createStage(root: HTMLElement, app: App, options: { panes: reado
     rects = layoutPanes(panes.length, width, height);
     resized = true;
     readInsets();
-    input.layoutChanged();
     // Resizing clears the canvas, so draw again before the browser paints.
     cancelAnimationFrame(request);
     request = 0;

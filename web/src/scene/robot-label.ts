@@ -4,13 +4,15 @@ import type { GpsState } from "./robot-gps.ts";
 
 const FONT = '"Overpass Variable", "Overpass", "Helvetica Neue", Arial, sans-serif';
 const FONT_PX = 13;
-const HEIGHT = 22;
+export const HEIGHT = 22;
 const PAD = 7;
 const ICON = 12;
 const INK = "#17181a";
 const TARMAC = "#26282b";
 /** Signs keep this far from the edge of the free area. */
 const EDGE_PX = 6;
+/** A sign slides back into view while its point is at most this far out. */
+const BEYOND_PX = 20;
 
 type PaneView = Pick<FrameContext, "camera" | "width" | "height" | "insets">;
 
@@ -30,8 +32,15 @@ interface ScreenBox {
   weight: number;
 }
 
-/** Labels already placed this frame, most important first. */
+/** Signs already placed this frame, most important first. */
 export type Placed = ScreenBox[];
+
+/** Pixels shared by two boxes. */
+export function overlap(a: Omit<ScreenBox, "weight">, b: Omit<ScreenBox, "weight">): number {
+  const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+  const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+  return w > 0 && h > 0 ? w * h : 0;
+}
 
 /** Each GPS state has its own shape as well as its own words and color. */
 function drawIcon(g: CanvasRenderingContext2D, icon: GpsState, x: number, y: number): void {
@@ -75,6 +84,11 @@ export class Label {
       new SpriteMaterial({ map: this.texture, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }),
     );
     this.sprite.renderOrder = order;
+  }
+
+  /** Width of the sign in CSS pixels. */
+  get widthPx(): number {
+    return this.width;
   }
 
   /** Draws the sign. Called again once the web font has loaded. */
@@ -126,7 +140,7 @@ export class Label {
    * stay inside the part of the pane that panels leave free, and fades where it
    * would cover a more important sign.
    */
-  place(point: Vector3, side: "above" | "below" | "right", gapPx: number, frame: PaneView, placed: Placed): void {
+  place(point: Vector3, side: "above" | "below" | "right", gapPx: number, frame: PaneView, signs: Placed): void {
     const { camera, width: paneWidth, height: paneHeight, insets } = frame;
     const p = camera.projectionMatrix.elements;
     const depth = -this.view.copy(point).applyMatrix4(camera.matrixWorldInverse).z;
@@ -144,8 +158,13 @@ export class Label {
       top: insets.top + EDGE_PX,
       bottom: paneHeight - insets.bottom - EDGE_PX,
     };
+    // What the sign points at is behind a panel, so the sign would be half cut.
+    if (x < free.left - BEYOND_PX || x > free.right + BEYOND_PX || y > free.bottom + BEYOND_PX) {
+      this.sprite.visible = false;
+      return;
+    }
     // A point that is itself out of view does not drag its sign along the edge.
-    if (x > free.left && x < free.right && y > free.top && y < free.bottom) {
+    if (y > free.top) {
       left = Math.max(free.left, Math.min(free.right - this.width, left));
       top = Math.max(free.top, Math.min(free.bottom - HEIGHT, top));
     }
@@ -159,16 +178,12 @@ export class Label {
 
     const box: ScreenBox = { left, right: left + this.width, top, bottom: top + HEIGHT, weight: 1 };
     let covered = 0;
-    for (const other of placed) {
-      const w = Math.min(box.right, other.right) - Math.max(box.left, other.left);
-      const h = Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top);
-      if (w > 0 && h > 0) covered += (other.weight * w * h) / (this.width * HEIGHT);
-    }
+    for (const other of signs) covered += (other.weight * overlap(box, other)) / (this.width * HEIGHT);
     // Fade over a small overlap, so two signs are never half legible.
     box.weight = Math.max(0, 1 - covered / 0.1);
     this.sprite.material.opacity = box.weight;
     this.sprite.visible = box.weight > 0.02;
-    placed.push(box);
+    signs.push(box);
   }
 
   dispose(): void {
@@ -177,8 +192,6 @@ export class Label {
   }
 }
 
-export const methodSection = (text: string, fill: string): LabelSection => ({ text, fill, ink: INK });
-
 const GPS_WORDS: Record<GpsState, string> = {
   accepted: "GPS",
   received: "GPS",
@@ -186,9 +199,22 @@ const GPS_WORDS: Record<GpsState, string> = {
   rejected: "GPS rejected",
 };
 
+const VERDICT_WORDS: Record<GpsState, string> = {
+  accepted: "Accepted",
+  received: "GPS",
+  missing: "No GPS",
+  rejected: "Rejected",
+};
+
 export const robotSections = (truthName: string, gps: GpsState): LabelSection[] => [
   { text: truthName, fill: "#ffffff", ink: INK },
   { text: GPS_WORDS[gps], fill: TARMAC, ink: "#ffffff", icon: gps },
+];
+
+/** An estimate's sign, with what its filter did to the newest fix if that needs saying. */
+export const estimateSections = (name: string, fill: string, verdict: GpsState | null): LabelSection[] => [
+  { text: name, fill, ink: INK },
+  ...(verdict ? [{ text: VERDICT_WORDS[verdict], fill: TARMAC, ink: "#ffffff", icon: verdict }] : []),
 ];
 
 export { FONT };

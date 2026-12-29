@@ -33,15 +33,20 @@ function pageScrolls(node: HTMLElement): boolean {
  * page itself scrolls, a vertical swipe and a plain wheel still scroll it; the
  * wheel zooms once the stage has been clicked, or with Ctrl.
  */
-export function attachCameraInput(canvas: HTMLCanvasElement, options: Options): { layoutChanged(): void; destroy(): void } {
+export function attachCameraInput(canvas: HTMLCanvasElement, options: Options): { destroy(): void } {
   const { rig, locate, dragPans, changed } = options;
   const abort = new AbortController();
   const { signal } = abort;
   const pointers = new Map<number, { at: Point; client: Point; pan: boolean }>();
 
-  const layoutChanged = () => {
-    canvas.style.touchAction = pageScrolls(canvas) ? "pan-y" : "none";
+  const readScrolling = () => {
+    const action = pageScrolls(canvas) ? "pan-y" : "none";
+    if (canvas.style.touchAction !== action) canvas.style.touchAction = action;
   };
+  // The page can start to scroll while the stage keeps its size, for example
+  // when the loading cover lifts, so watch everything the stage sits in.
+  const surroundings = new ResizeObserver(readScrolling);
+  for (let at = canvas.parentElement; at; at = at.parentElement) surroundings.observe(at);
 
   const release = (event: PointerEvent) => {
     if (pointers.delete(event.pointerId) && pointers.size === 0) canvas.classList.remove("stage-dragging");
@@ -144,6 +149,11 @@ export function attachCameraInput(canvas: HTMLCanvasElement, options: Options): 
     { signal },
   );
 
-  layoutChanged();
-  return { layoutChanged, destroy: () => abort.abort() };
+  readScrolling();
+  return {
+    destroy() {
+      abort.abort();
+      surroundings.disconnect();
+    },
+  };
 }

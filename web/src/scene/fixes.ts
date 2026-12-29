@@ -10,7 +10,7 @@ import {
   ShaderMaterial,
   Vector3,
 } from "three";
-import type { MethodId, Recording, RunResult } from "../core/contract.ts";
+import type { MethodId, RunResult } from "../core/contract.ts";
 import { DURATION_US, GPS_STATUS } from "../core/contract.ts";
 import { covarianceEllipse } from "../core/ellipse.ts";
 import { GPS_STEP_US } from "../core/scenario.ts";
@@ -18,7 +18,8 @@ import { IDENTITY } from "../ui/identity.ts";
 import type { FrameContext, LayerOptions, SceneLayer } from "./layer.ts";
 import { toScene } from "./layer.ts";
 import { lastAtOrBefore, watchedFilter } from "./robot-gps.ts";
-import { Label } from "./robot-label.ts";
+import type { Placed } from "./robot-label.ts";
+import { HEIGHT, Label, overlap } from "./robot-label.ts";
 
 const MAX_FIXES = DURATION_US / GPS_STEP_US + 1;
 
@@ -30,32 +31,36 @@ const CASING = "#26282b";
 
 /** How long the residual and the gate stay after a fix, in recording time. */
 const SHOW_S = 0.8;
-const BEAM_S = 0.6;
-const BEAM_HEIGHT_M = 11;
-const BEAM_COUNT = Math.ceil((BEAM_S * 1e6) / GPS_STEP_US);
-/** One dash and one gap along the gate, in meters, within the count limits. */
-const GATE_PERIOD_M = 0.6;
+/**
+ * One tick and one gap along the gate, in meters, within the count limits. The
+ * ticks are short so that the gate never passes for the dashed 95% ellipse.
+ */
+const GATE_PERIOD_M = 0.45;
+const GATE_PAINTED = 0.25;
 const GATE_DASHES = { min: 28, max: 320 };
+/** From the gate to its sign, and from the sign's middle to the pane edge. */
+const SIGN_GAP_PX = 9;
+const SIGN_EDGE_PX = 20;
 /** Just above the painted paths. */
 const LINE_Y = 0.06;
 
 /** Shape of one mark. The numbers are read by the shader below. */
 const MARK = { received: 0, accepted: 1, rejected: 2, removed: 3 } as const;
 
-/** GPS fixes: accepted, rejected, offset and missing. */
-export function createFixes(options: LayerOptions): SceneLayer {
+/** GPS fixes: accepted, rejected, offset and missing. The gate's sign avoids `signs`. */
+export function createFixes(options: LayerOptions, signs: Placed): SceneLayer {
   const object = new Group();
   object.name = "fixes";
   object.visible = false;
   const marks = new Marks();
-  const lines = new Lines(BEAM_COUNT + GATE_DASHES.max + 3);
+  const lines = new Lines(GATE_DASHES.max + 3);
   const gateLabel = new Label(40);
   object.add(marks.mesh, lines.mesh, gateLabel.sprite);
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const labelAt = new Vector3();
   const labelTarget = new Vector3();
-  const right = new Vector3();
+  const onScreen = new Vector3();
   let result: RunResult | null = null;
   let shownFor: MethodId | null | undefined;
   let labelThreshold = NaN;
@@ -67,20 +72,6 @@ export function createFixes(options: LayerOptions): SceneLayer {
     },
     () => undefined, // The fallback font is already on the sign.
   );
-
-  /** Thin streaks that fall from the sky into the newest fixes. */
-  const drawBeams = (recording: Recording, nowUs: number) => {
-    const { fixes } = recording;
-    const newest = lastAtOrBefore(fixes.length, (i) => fixes[i]!.tUs, nowUs);
-    for (let i = newest; i >= 0; i--) {
-      const { tUs, x, y, kind } = fixes[i]!;
-      const left = 1 - (nowUs - tUs) / 1e6 / BEAM_S;
-      if (left <= 0) break;
-      if (kind === "removed") continue;
-      const height = BEAM_HEIGHT_M * left * left;
-      lines.add(toScene(x, y, LINE_Y), toScene(x, y, height), PAINT, { width: 2.2, from: 0.95 * left, to: 0, casing: 0 });
-    }
-  };
 
   /** What the watched filter did with its newest fix. */
   const drawDecision = (run: RunResult, watched: MethodId, frame: FrameContext, nowUs: number) => {
@@ -99,7 +90,7 @@ export function createFixes(options: LayerOptions): SceneLayer {
     if (length > 1e-6) {
       // Thinner and grayer than the truth line when the fix was used.
       const color = rejected ? REJECTED : WORN_PAINT;
-      const style = { width: rejected ? 2.6 : 2, from: alpha, to: alpha, casing: alpha };
+      const style = { width: rejected ? 2.6 : 2, alpha, casing: alpha };
       const barb = { ...style, casing: 0 };
       const [ux, uy] = [rx / length, ry / length];
       const at = (along: number, across = 0) =>
@@ -117,36 +108,45 @@ export function createFixes(options: LayerOptions): SceneLayer {
     // Fixes inside r' S^-1 r = threshold are accepted, so this is the gate.
     const { major, minor, angle } = covarianceEllipse(gps.s00[i]!, gps.s01[i]!, gps.s11[i]!, threshold);
     const outline = ellipseDashes(px, py, major, minor, angle);
-    const style = { width: 2.4, from: alpha, to: alpha, casing: 0.8 * alpha };
+    const style = { width: 1.5, alpha: 0.6 * alpha, casing: 0.5 * alpha };
     for (let k = 0; k < outline.length; k += 2) lines.add(outline[k]!, outline[k + 1]!, IDENTITY.gated.onTarmac, style);
-    placeGateLabel(threshold, outline, alpha, frame);
+    // While driving, the sign is worth its space only when the gate shut.
+    if (rejected || !frame.state.playing) placeGateLabel(threshold, outline, alpha, frame);
   };
 
   const placeGateLabel = (threshold: number, outline: readonly Point[], alpha: number, frame: FrameContext) => {
-    const { camera, width, dt, state } = frame;
+    const { camera, width, height, insets, dt, state } = frame;
     if (threshold !== labelThreshold) {
       labelThreshold = threshold;
       // Chi-square with 2 degrees of freedom: probability inside is 1 - exp(-t / 2).
       const percent = Number((100 * (1 - Math.exp(-threshold / 2))).toFixed(1));
       gateLabel.draw([{ text: `Gate, nominal ${percent}%`, fill: CASING, ink: "#ffffff" }]);
     }
-    // Hang the sign on the right-hand end of the ellipse as seen on screen.
-    right.setFromMatrixColumn(camera.matrixWorld, 0);
-    const reach = (p: Point) => p[0] * right.x + p[2] * right.z;
-    const ends = outline.reduce((best, p) => [reach(p) < reach(best[0]!) ? p : best[0]!, reach(p) > reach(best[1]!) ? p : best[1]!], [
-      outline[0]!,
-      outline[0]!,
-    ]);
-    labelTarget.set(...ends[1]!);
+    // Hang the sign on the right-hand end of the outline as seen on screen, or
+    // on the part nearest to that end which is in view and clear of other signs.
+    const room = gateLabel.widthPx + 2 * SIGN_GAP_PX;
+    let [first, last, best] = [Infinity, -Infinity, -Infinity];
+    for (const p of outline) {
+      onScreen.set(...p).project(camera);
+      const x = ((onScreen.x + 1) / 2) * width;
+      const y = ((1 - onScreen.y) / 2) * height;
+      if (Math.abs(onScreen.z) > 1 || x < insets.left || x > width - insets.right - room) continue;
+      if (y < insets.top + SIGN_EDGE_PX || y > height - insets.bottom - SIGN_EDGE_PX) continue;
+      first = Math.min(first, x);
+      last = Math.max(last, x);
+      if (x <= best) continue;
+      const left = x + SIGN_GAP_PX;
+      const box = { left, right: left + gateLabel.widthPx, top: y - HEIGHT / 2, bottom: y + HEIGHT / 2 };
+      if (signs.some((sign) => overlap(box, sign) > 0)) continue;
+      best = x;
+      labelTarget.set(...p);
+    }
+    // Too small, or not in view at all.
+    if (last - first < 70 || best === -Infinity || width < 480) return;
     const glide = state.playing && !reducedMotion.matches && labelAt.distanceTo(labelTarget) < 3;
     labelAt.lerp(labelTarget, glide ? 1 - Math.exp(-8 * dt) : 1);
-    // Leave 9 px between the sign and the line.
-    gateLabel.place(labelAt, "right", 9, frame, []);
-
-    const { sprite } = gateLabel;
-    const widthPx = (reach(ends[1]!) - reach(ends[0]!)) / metersPerPx(labelAt, frame);
-    sprite.visible &&= widthPx > 70 && width >= 480;
-    sprite.material.opacity = alpha;
+    gateLabel.place(labelAt, "right", SIGN_GAP_PX, frame, signs);
+    gateLabel.sprite.material.opacity *= alpha;
   };
 
   return {
@@ -176,7 +176,6 @@ export function createFixes(options: LayerOptions): SceneLayer {
       const nowUs = timeS * 1e6 + 0.5;
       lines.begin();
       gateLabel.sprite.visible = false;
-      if (moving) drawBeams(result.recording, nowUs);
       if (watched && watched !== "dr" && state.visible[watched]) drawDecision(result, watched, frame, nowUs);
       lines.finish(frame);
     },
@@ -221,8 +220,7 @@ function ellipseDashes(x: number, y: number, major: number, minor: number, angle
   const points: Point[] = [];
   let i = 0;
   for (let k = 0; k < 2 * dashes; k++) {
-    // Painted for 0.55 of each period, bare for the rest.
-    const along = ((Math.floor(k / 2) + (k % 2) * 0.55) / dashes) * run[steps]!;
+    const along = ((Math.floor(k / 2) + (k % 2) * GATE_PAINTED) / dashes) * run[steps]!;
     while (i < steps - 1 && run[i + 1]! < along) i++;
     const f = (along - run[i]!) / Math.max(1e-12, run[i + 1]! - run[i]!);
     points.push(at((2 * Math.PI * (i + f)) / steps));
@@ -252,6 +250,8 @@ const MARK_RADIUS_M = 0.25;
 const MARK_MIN_PX = 4;
 /** Distant crosses are drawn this much larger, so a rejection never gets lost. */
 const MARK_REJECTED_SCALE = 1.3;
+/** Marks older than this lose their dot, except up close. */
+const DOT_S = 6;
 /** A new mark lands this much larger and settles. */
 const LAND_GROWTH = 0.6;
 const SETTLE_S = 0.35;
@@ -277,6 +277,7 @@ class Marks {
         uTime: { value: 0 },
         uHeight: { value: 1 },
         uMotion: { value: 1 },
+        uDots: { value: 1 },
         uPaint: { value: new Color(PAINT) },
         uWorn: { value: new Color(WORN_PAINT) },
         uRejected: { value: new Color(REJECTED) },
@@ -312,11 +313,12 @@ class Marks {
     this.mesh.geometry.instanceCount = fixes.length;
   }
 
-  setFrame({ timeS, height }: FrameContext, moving: boolean): void {
-    const { uTime, uHeight, uMotion } = this.mesh.material.uniforms;
+  setFrame({ timeS, height, state }: FrameContext, moving: boolean): void {
+    const { uTime, uHeight, uMotion, uDots } = this.mesh.material.uniforms;
     uTime!.value = timeS;
     uHeight!.value = Math.max(1, height);
     uMotion!.value = moving ? 1 : 0;
+    uDots!.value = state.camera === "chase" ? 1 : 0;
   }
 
   /** Clear distance to keep from the middle of the fix at tUs, in meters. */
@@ -369,6 +371,7 @@ const MARK_FRAGMENT = /* glsl */ `
   uniform vec3 uWorn;
   uniform vec3 uRejected;
   uniform vec3 uCasing;
+  uniform float uDots;
   varying vec2 vPoint;
   varying float vAge;
   varying vec3 vShape;
@@ -384,14 +387,15 @@ const MARK_FRAGMENT = /* glsl */ `
     float r = length(p);
     float d;
     vec3 color = uWorn;
-    float alpha = mix(1.0, 0.62, smoothstep(1.0, 12.0, vAge));
+    float alpha = mix(1.0, 0.28, smoothstep(0.6, ${DOT_S.toFixed(1)}, vAge));
     float casing = 0.7;
     if (vShape.x < 0.5) {
       // Received: a plain filled spot.
       d = r - 0.55;
     } else if (vShape.x < 1.5) {
-      // Accepted: a ring with a dot.
-      d = min(abs(r - 0.85) - 0.15, r - 0.34);
+      // Accepted: a ring, with a dot while it is new or seen up close.
+      d = abs(r - 0.85) - 0.15;
+      if (uDots > 0.5 || vAge < ${DOT_S.toFixed(1)}) d = min(d, r - 0.34);
     } else if (vShape.x < 2.5) {
       // Rejected: a cross.
       vec2 q = vec2(p.x + p.y, p.y - p.x) * 0.70711;
@@ -427,9 +431,8 @@ const MARK_FRAGMENT = /* glsl */ `
 interface LineStyle {
   /** CSS pixels. */
   width: number;
-  /** Opacity at the start and the end. */
-  from: number;
-  to: number;
+  /** Opacity of the line itself. */
+  alpha: number;
   /** Opacity of the dark edge that keeps lines readable over paint. */
   casing: number;
 }
@@ -455,7 +458,7 @@ class Lines {
     this.start = attribute("aStart", 3);
     this.end = attribute("aEnd", 3);
     this.color = attribute("aColor", 3);
-    this.style = attribute("aStyle", 4);
+    this.style = attribute("aStyle", 3);
     const material = new ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -474,7 +477,7 @@ class Lines {
     this.count = 0;
   }
 
-  add(start: Point, end: Point, color: string, { width, from, to, casing }: LineStyle): void {
+  add(start: Point, end: Point, color: string, { width, alpha, casing }: LineStyle): void {
     const i = this.count;
     if (i >= this.start.count) return;
     this.count++;
@@ -482,7 +485,7 @@ class Lines {
     this.end.setXYZ(i, ...end);
     const { r, g, b } = this.scratch.set(color);
     this.color.setXYZ(i, r, g, b);
-    this.style.setXYZW(i, width, from, to, casing);
+    this.style.setXYZ(i, width, alpha, casing);
   }
 
   finish({ height }: FrameContext): void {
@@ -503,7 +506,7 @@ const LINE_VERTEX = /* glsl */ `
   attribute vec3 aStart;
   attribute vec3 aEnd;
   attribute vec3 aColor;
-  attribute vec4 aStyle;
+  attribute vec3 aStyle;
   varying vec3 vColor;
   varying float vAlpha;
   varying float vCasing;
@@ -526,9 +529,8 @@ const LINE_VERTEX = /* glsl */ `
     vec4 nearer = projectionMatrix * vec4(p.xyz + toEye * 0.15, 1.0);
     gl_Position.z = nearer.z / nearer.w * gl_Position.w;
     vColor = aColor;
-    // A beam seen from straight above is only a speck, so let it go.
-    vAlpha = mix(aStyle.y, aStyle.z, 0.5 * position.x + 0.5) * smoothstep(0.0, 0.2, seen);
-    vCasing = aStyle.w;
+    vAlpha = aStyle.y;
+    vCasing = aStyle.z;
   }
 `;
 
