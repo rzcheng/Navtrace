@@ -305,8 +305,8 @@
     background: var(--paper);
   }
   .controls-standard::before {
+    /* Stands on the white strip behind the slider. */
     forced-color-adjust: none;
-    background: CanvasText;
   }
 }
 
