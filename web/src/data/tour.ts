@@ -72,10 +72,15 @@ export interface TourStep {
   speed: number;
   focus: StageFocus;
   paths: readonly PathId[];
+  /**
+   * The filter whose GPS decisions are marked on the track. Default: gated.
+   */
+  followed?: MethodId;
   figures: readonly Figure[];
   /** Says what the figures measure, where the label alone is not enough. */
   note?: string;
-  chart: { id: ChartId; methods: readonly MethodId[] };
+  /** Null where the stage and the published table already make the point. */
+  chart: { id: ChartId; methods: readonly MethodId[] } | null;
 }
 
 export interface TourTrack {
@@ -344,7 +349,7 @@ export const MAIN_TRACK: TourTrack = {
       paths: ["truth", "gated"],
       figures: [
         {
-          label: "NIS of the fix at 40 s",
+          label: "NIS at 40 s",
           unit: "",
           atS: 40,
           follows: false,
@@ -395,14 +400,6 @@ export const MAIN_TRACK: TourTrack = {
           read: errorOf("gated"),
         },
         {
-          label: "Ellipse half-length",
-          unit: "m",
-          atS: 44.8,
-          follows: true,
-          digits: 2,
-          read: axisOf("majorAxisM"),
-        },
-        {
           label: "Largest position variance",
           unit: "m\u00b2",
           atS: 44.8,
@@ -436,7 +433,7 @@ export const MAIN_TRACK: TourTrack = {
       paths: ["truth", "gated"],
       figures: [
         {
-          label: "NIS of the fix at 45 s",
+          label: "NIS at 45 s",
           unit: "",
           atS: 45,
           follows: false,
@@ -499,7 +496,7 @@ export const MAIN_TRACK: TourTrack = {
     },
     {
       id: "basic",
-      heading: "Without the gate it ends closer, but does not settle",
+      heading: "Without the gate: closer, but not settled",
       text:
         "The basic EKF is the same filter with the gate switched off. On the same recording it accepts every good fix and is pulled back toward the true path. " +
         "The study called a run settled if its error stayed within 1 m for a full 2 s. In the 15 s after good GPS returned, neither filter managed that.",
@@ -513,6 +510,7 @@ export const MAIN_TRACK: TourTrack = {
       speed: 2,
       focus: { x: 66, y: 24, radiusM: 18 },
       paths: ["truth", "ekf", "gated"],
+      followed: "ekf",
       figures: [
         {
           label: "Position error, basic EKF",
@@ -559,7 +557,7 @@ export const MAIN_TRACK: TourTrack = {
       focus: { x: 42, y: 26, radiusM: 40 },
       paths: ["truth", "dr", "ekf", "gated"],
       figures: [],
-      chart: { id: "error", methods: ["dr", "ekf", "gated"] },
+      chart: null,
     },
   ],
 };
@@ -622,7 +620,7 @@ export const SIDE_TRACK: TourTrack = {
       paths: ["truth", "gated"],
       figures: [
         {
-          label: "NIS of the fix at 45 s",
+          label: "NIS at 45 s",
           unit: "",
           atS: 45,
           follows: false,
@@ -686,14 +684,6 @@ export const SIDE_TRACK: TourTrack = {
           follows: true,
           published: cite(M2, ROW_70001, "3.328"),
           read: errorOf("ekf"),
-        },
-        {
-          label: "Shifted fixes accepted",
-          unit: "",
-          atS: 60,
-          follows: true,
-          published: cite(M2, ROW_70001, "0"),
-          read: shiftedAccepted,
         },
         {
           label: "Good fixes rejected",

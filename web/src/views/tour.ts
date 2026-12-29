@@ -31,6 +31,8 @@ type Saved = Pick<
 >;
 
 const PATHS: readonly PathId[] = ["truth", ...METHODS];
+/** Drawing height in px. Tall enough for a grid line at each power of ten. */
+const CHART_HEIGHT = 132;
 const EPSILON_S = 1e-6;
 /** The figures change at most this often while playing, in ms. */
 const FIGURE_PERIOD_MS = 80;
@@ -38,8 +40,8 @@ const FIGURE_PERIOD_MS = 80;
 const live = () => el("span", { class: "tag-live" }, "Live demo");
 const study = () => el("span", { class: "tag-study" }, "Published study");
 const docLink = (doc: DocName) => el("a", { href: docUrl(doc), target: "_blank", rel: "noreferrer" }, doc);
-/** Keeps a time and its unit on one line. */
-const keepUnits = (text: string) => text.replace(/(\d) s\b/g, "$1\u00a0s");
+/** Keeps a number and its unit on one line. */
+const keepUnits = (text: string) => text.replace(/(\d) (?=(s|m|rad\/s)\b)/g, "$1\u00a0");
 /** "at 45 s", "at 44.8 s": hundredths only where they matter. */
 const at = (timeS: number) => `at ${Number(timeS.toFixed(2))} s`;
 
@@ -70,7 +72,7 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
 
   const stage = el("div", { class: "tour-stage" });
   const key = el("ul", { class: "tour-key", "aria-label": "Paths shown" });
-  const view = el("div", { class: "tour-view" }, stage, key);
+  const view = el("div", { class: "tour-view" }, key, stage);
 
   const place = el("button", {
     class: "tour-place",
@@ -84,14 +86,17 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
   const text = el("p", { class: "tour-text" });
   const facts = el("p", { class: "tour-facts" });
   const figures = el("div", { class: "tour-figures" });
-  const chartBox = el("div", { class: "tour-chart" });
+  /** The published figures' reports, right under them and above the live chart. */
   const source = el("p", { class: "tour-source" });
+  const chartBox = el("div");
+  const chartArea = el("div", { class: "tour-chart" }, el("p", { class: "tour-chart-tag" }, live()), chartBox);
+  const note = el("p", { class: "tour-note" });
   const seeds = seedTable();
-  /** Marks the chart where the numbers just above it are published ones. */
-  const chartTag = el("p", { class: "tour-source" }, live(), " The run on the track, seed 70002.");
   const openLab = el("button", { class: "btn", type: "button", onclick: openInLab }, "Open this moment in the Lab");
-  const story = el("div", { class: "tour-story" }, heading, text, figures, seeds, chartTag, chartBox, source, facts, openLab);
+  const story = el("div", { class: "tour-story" }, heading, text, figures, source, chartArea, seeds, note, facts, openLab);
   const provenance = el("p", { class: "tour-provenance" });
+  /** Out of view only while the card is scrolled to its end. */
+  const cardEnd = el("div", { class: "tour-card-end", "aria-hidden": "true" });
   const card = el(
     "section",
     { class: "tour-card", "aria-label": "Guided tour" },
@@ -99,6 +104,7 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
     list,
     story,
     provenance,
+    cardEnd,
   );
 
   const back = el("button", { class: "btn", type: "button", onclick: () => go(index - 1) }, "Back");
@@ -117,13 +123,13 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
   let readers: ((state: AppState) => void)[] = [];
 
   function showStep(options: { announce: boolean }): void {
-    const { heading: title, text: prose, facts: sources, paths, figures: items, focus: spot, chart: wanted, note } = step();
+    const { heading: title, text: prose, facts: sources, paths, figures: items, chart: wanted, note: remark } = step();
     const last = index === track.steps.length - 1;
     showList(false);
     place.textContent =
       track.id === "main" ? `Step ${index + 1} of ${track.steps.length}` : `Side trip ${index + 1} of ${track.steps.length}`;
     heading.textContent = title;
-    text.textContent = prose;
+    text.textContent = keepUnits(prose);
     const docs = [...new Set(sources.map((s) => s.doc))];
     facts.replaceChildren(study(), " Facts in the text: ", ...docs.flatMap((doc, i) => [i > 0 ? ", " : "", docLink(doc)]));
     facts.hidden = docs.length === 0;
@@ -131,28 +137,40 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
     readers = [];
     figures.hidden = source.hidden = items.length === 0;
     figures.replaceChildren();
-    if (items.length > 0) showFigures(items, note);
-    seeds.hidden = chartTag.hidden = items.length > 0;
+    if (items.length > 0) showFigures(items);
+    // The last step has the published results of all three runs instead.
+    seeds.hidden = items.length > 0;
+    note.hidden = !remark;
+    note.textContent = remark ?? "";
 
+    const shown = PATHS.filter((id) => paths.includes(id));
+    key.dataset.count = String(shown.length);
     key.replaceChildren(
-      ...PATHS.filter((id) => paths.includes(id)).map((id) =>
-        el("li", {}, pathKey(id, IDENTITY[id].onTarmac), IDENTITY[id].name),
+      ...shown.map((id) =>
+        el(
+          "li",
+          {},
+          pathKey(id, IDENTITY[id].onTarmac),
+          el("span", { class: "tour-long" }, IDENTITY[id].name),
+          el("span", { class: "tour-short", "aria-hidden": "true" }, IDENTITY[id].short),
+        ),
       ),
     );
     // The same chart stays in place from step to step, so it does not flicker.
-    const id = `${wanted.id} ${wanted.methods.join()}`;
+    const id = wanted ? `${wanted.id} ${wanted.methods.join()}` : "";
     if (id !== chartKey) {
       chart?.destroy();
-      chart = mountChart(chartBox, app, { chart: wanted.id, methods: wanted.methods, height: 96 });
+      chart = wanted && mountChart(chartBox, app, { chart: wanted.id, methods: wanted.methods, height: CHART_HEIGHT });
       chartKey = id;
     }
+    chartArea.hidden = !wanted;
 
     back.disabled = index === 0;
     next.textContent = !last ? "Next" : track.id === "main" ? "Side trip: seed 70001" : "Back to the main tour";
     replay.hidden = step().fromS === step().toS;
 
     store.set({
-      focus: { ...spot },
+      focus: stepFocus(),
       visible: {
         truth: paths.includes("truth"),
         dr: paths.includes("dr"),
@@ -162,7 +180,7 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
       showEllipses: true,
       showGps: true,
       camera: "orbit",
-      followed: "gated",
+      followed: step().followed ?? "gated",
     });
     card.scrollTop = 0;
     // On phones the card scrolls with the page, under the stage.
@@ -202,6 +220,10 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
     }
     go(to, true);
   }
+
+  /** The step's own framing, or a new copy of it, which the camera eases to. */
+  const stepFocus = () => ({ ...step().focus });
+  const inStep = (timeS: number) => timeS >= step().fromS - EPSILON_S && timeS <= step().toS + EPSILON_S;
 
   function startStep(): void {
     if (!startWhenReady) return;
@@ -261,7 +283,7 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
   // --------------------------------------------------------------- figures
 
   /** Live value and published value side by side, the first one large. */
-  function showFigures(items: readonly Figure[], note = ""): void {
+  function showFigures(items: readonly Figure[]): void {
     const anyPublished = items.some((item) => item.published);
     const docs = [...new Set(items.flatMap((item) => item.published?.doc ?? []))];
     // Values that follow the playhead share one time, shown under the tags.
@@ -296,8 +318,8 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
     );
     figures.append(table);
     const links = docs.flatMap((doc, i) => [i > 0 ? ", " : "", docLink(doc)]);
-    if (anyPublished) source.replaceChildren(`${note} Published values from `.trimStart(), ...links, ".");
-    else source.textContent = `${note} The reports give no matching values for this run.`.trimStart();
+    if (anyPublished) source.replaceChildren(`Seed ${track.seed}. Published values from `, ...links, ".");
+    else source.textContent = `Seed ${track.seed}. The reports give no matching values for this run.`;
   }
 
   function figureRow(item: Figure, lead: boolean, anyPublished: boolean): HTMLElement {
@@ -321,7 +343,7 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
     return el(
       "tr",
       { "data-lead": lead },
-      el("th", { scope: "row" }, keepUnits(item.label), item.unit && el("span", { class: "tour-unit" }, ` (${item.unit})`), isNis && verdict(item.atS)),
+      el("th", { scope: "row" }, keepUnits(item.label), item.unit && el("span", { class: "tour-unit" }, ` (${item.unit})`), isNis && " ", isNis && verdict(item.atS)),
       el("td", {}, value),
       anyPublished &&
         el(
@@ -358,6 +380,8 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
 
   let lastMs = -Infinity;
   let queued = 0;
+  /** True from a jump to 0 s at the end of the recording until the task ends. */
+  let restarted = false;
   const readFigures = () => {
     clearTimeout(queued);
     queued = 0;
@@ -371,14 +395,35 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
       if (destroyed) return;
       const newRun = state.result !== previous.result;
       if (newRun) startStep();
+      // Playback overshoots the end of a step by part of a frame.
+      const { toS } = step();
+      const ends = state.playing && previous.timeS < toS && state.timeS >= toS && toS < 60;
+      // Away from the step's part of the recording the robot is elsewhere, so
+      // the camera shows the whole track until the playhead comes back.
+      if (!ends && inStep(state.timeS) !== inStep(previous.timeS)) {
+        queueMicrotask(() => {
+          if (destroyed) return;
+          const inside = inStep(store.get().timeS);
+          if (inside !== (store.get().focus !== null)) store.set({ focus: inside ? stepFocus() : null });
+        });
+      }
+      // At the end of the recording, play goes back to 0 s and starts in one
+      // go. In a step that ends there it should mean this step again.
+      if (previous.timeS >= 60 && state.timeS === 0 && toS === 60 && step().fromS < 60) {
+        restarted = true;
+        queueMicrotask(() => (restarted = false));
+      }
+      if (restarted && state.playing && !previous.playing) {
+        restarted = false;
+        queueMicrotask(() => !destroyed && playStep());
+      }
       if (state.timeS !== previous.timeS || newRun) {
         const wait = state.playing ? FIGURE_PERIOD_MS - (performance.now() - lastMs) : 0;
         if (wait <= 0) readFigures();
         else if (queued === 0) queued = window.setTimeout(readFigures, wait);
       }
       // Stop at the end of the step. Pressing play again carries on from there.
-      const { toS } = step();
-      if (state.playing && previous.timeS < toS && state.timeS >= toS && toS < 60) {
+      if (ends) {
         // After the other listeners have run, so none is left with a stale time.
         queueMicrotask(() => {
           if (destroyed) return;
@@ -432,6 +477,12 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
   };
   document.addEventListener("keydown", onKey);
 
+  // A fade at the foot of the card says that there is more below.
+  const more = new IntersectionObserver(([entry]) => card.toggleAttribute("data-more", !entry!.isIntersecting), {
+    root: card,
+  });
+  more.observe(cardEnd);
+
   if (!isTourRun(spec, track.seed)) app.loadPreset(app.presetById(TOUR_PRESET), track.seed);
   showStep({ announce: false });
 
@@ -440,6 +491,7 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
       destroyed = true;
       clearTimeout(queued);
       document.removeEventListener("keydown", onKey);
+      more.disconnect();
       for (const stop of stops) stop();
       chart?.destroy();
       for (const part of parts) part.destroy();
@@ -455,7 +507,7 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
       // The Lab opens on this moment, with a camera that follows the robot.
       const { ekf, gated } = store.get().visible;
       const visible = { ...look.visible, truth: true, ekf: ekf || look.visible.ekf, gated: gated || look.visible.gated };
-      store.set({ ...look, visible, camera: "chase", followed: "gated", focus: null });
+      store.set({ ...look, visible, camera: "chase", followed: step().followed ?? "gated", focus: null });
       return;
     }
     const intact = was === "ready" && before?.recording.spec === own;
