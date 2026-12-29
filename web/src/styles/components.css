@@ -169,6 +169,24 @@ td:first-child {
   text-align: left;
 }
 
+/*
+ * Forced colors (Windows high contrast) remove backgrounds. Chosen buttons,
+ * tabs and links get the system's own highlight instead, and small marks that
+ * are nothing but a background keep theirs.
+ */
+@media (forced-colors: active) {
+  :is([aria-pressed="true"], [aria-selected="true"], [aria-current]:not([aria-current="false"])):not(.legend *) {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  .key,
+  .tag-live,
+  .tag-study {
+    forced-color-adjust: none;
+  }
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

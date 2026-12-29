@@ -132,8 +132,15 @@
   text-decoration-color: currentColor;
 }
 
+@media (forced-colors: active) {
+  .shell-road {
+    forced-color-adjust: none;
+  }
+}
+
 /* Focus moves to headings on navigation; they are not controls. */
 .shell-main:focus,
+.shell-cover:focus,
 .shell-main :is(h1, h2)[tabindex="-1"]:focus {
   outline: none;
 }
@@ -294,6 +301,7 @@
     justify-content: space-between;
     gap: 0;
     padding: 0 10px;
+    scroll-padding-inline: 10px;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scrollbar-width: none;

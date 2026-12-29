@@ -24,28 +24,24 @@ const VIEWS: Record<ViewId, View> = {
   evidence: { title: "Evidence | NavTrace Lab", mount: mountEvidence, live: false },
 };
 
-let webgl: boolean | null = null;
-
-/** Whether this browser can draw the 3D stage. Checked once. */
-export function supportsWebGL(): boolean {
-  if (webgl === null) {
-    try {
-      const context = document.createElement("canvas").getContext("webgl2");
-      webgl = context !== null;
-      // Browsers cap the number of live contexts, so give this one back.
-      context?.getExtension("WEBGL_lose_context")?.loseContext();
-    } catch {
-      webgl = false;
-    }
-  }
-  return webgl;
-}
-
-/** The view named by the address, or null for anything else (such as #main). */
+/** The view named by the address, or null for an unknown one such as #main. */
 function viewFromHash(): ViewId | null {
-  const id = location.hash.slice(1);
+  // The site's own address, with no hash, is the lab.
+  const id = location.hash.slice(1) || "lab";
   return Object.hasOwn(VIEWS, id) ? (id as ViewId) : null;
 }
+
+/** Where the reader was in one entry of the browser's history. */
+interface Place {
+  page: number;
+  main: number;
+  /** The control that had focus, by order, and its text to check it by. */
+  focus: { index: number; text: string } | null;
+}
+
+/** Marks a history entry, so going back to it can be told from a new visit. */
+const ENTRY_KEY = "navtraceEntry";
+const FOCUSABLE = "a[href], button, input, select, summary, [tabindex='0']";
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -72,6 +68,11 @@ export function mountShell(root: HTMLElement, app: App): Mounted {
   let mounted: Mounted | null = null;
   let current: ViewId | null = null;
   let webglHidden = false;
+  const places = new Map<number, Place>();
+  let entry = 0;
+  /** Scroll offsets as last drawn. The browser may move the page before hashchange. */
+  const seen = { page: 0, main: 0 };
+  let stopRestoring = () => {};
   let destroyed = false;
 
   // ---------------------------------------------------------------- views
@@ -107,28 +108,91 @@ export function mountShell(root: HTMLElement, app: App): Mounted {
     }
   }
 
+  /** On phones the row of tabs scrolls sideways. */
+  function centre(link: HTMLElement): void {
+    nav.scrollLeft = link.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2;
+  }
+
   function markCurrent(id: ViewId): void {
     for (const link of links) {
       const active = link.hash === `#${id}`;
       if (!active) link.removeAttribute("aria-current");
       else {
         link.setAttribute("aria-current", "page");
-        // On phones the row scrolls sideways; bring the active tab into it.
-        nav.scrollLeft = link.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2;
+        centre(link);
       }
     }
   }
 
   function focusHeading(): void {
-    const heading = main.querySelector<HTMLElement>("h1, h2") ?? main;
+    const heading = main.querySelector<HTMLElement>("h1") ?? main.querySelector<HTMLElement>("h2") ?? main;
     if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
+  }
+
+  // ------------------------------------------------ the reader's place
+
+  const focusables = () => [...main.querySelectorAll<HTMLElement>(FOCUSABLE)];
+
+  function rememberPlace(): void {
+    const nodes = focusables();
+    const index = nodes.indexOf(document.activeElement as HTMLElement);
+    places.set(entry, { ...seen, focus: index < 0 ? null : { index, text: nodes[index]!.textContent } });
+  }
+
+  /** Moves to the current history entry and returns the place left there, if any. */
+  function enterHistory(): Place | undefined {
+    const state = history.state as Record<string, unknown> | null;
+    const known = state?.[ENTRY_KEY];
+    if (typeof known === "number") {
+      entry = known;
+      return places.get(known);
+    }
+    // Clock based, so a reload never reuses the number of an older entry.
+    entry = performance.timeOrigin + performance.now();
+    history.replaceState({ ...state, [ENTRY_KEY]: entry }, "");
+    return undefined;
+  }
+
+  /** Sections that load late make the page taller, so this keeps trying for a while. */
+  function restorePlace(place: Place): void {
+    const scroll = () => {
+      window.scrollTo(0, place.page);
+      main.scrollTop = place.main;
+    };
+    const watcher = new ResizeObserver(() => {
+      scroll();
+      if (Math.abs(window.scrollY - place.page) < 2) stopRestoring();
+    });
+    const timer = window.setTimeout(() => stopRestoring(), 3000);
+    const input = ["wheel", "touchstart", "pointerdown", "keydown"];
+    const onInput = () => stopRestoring();
+    stopRestoring = () => {
+      watcher.disconnect();
+      clearTimeout(timer);
+      for (const name of input) window.removeEventListener(name, onInput);
+      stopRestoring = () => {};
+    };
+    for (const name of input) window.addEventListener(name, onInput, { passive: true });
+    scroll();
+    watcher.observe(main);
+    const target = place.focus && focusables()[place.focus.index];
+    if (target && target.textContent === place.focus!.text) target.focus({ preventScroll: true });
+    else focusHeading();
+  }
+
+  function onScroll(): void {
+    seen.page = window.scrollY;
+    seen.main = main.scrollTop;
   }
 
   function showView(): void {
     const { view } = app.store.get();
     if (destroyed || view === current) return;
     const first = current === null;
+    stopRestoring();
+    if (!first) rememberPlace();
+    const place = enterHistory();
     current = view;
     app.pause();
     root.dataset.view = view;
@@ -140,7 +204,9 @@ export function mountShell(root: HTMLElement, app: App): Mounted {
     if (first) return;
     window.scrollTo(0, 0);
     main.scrollTop = 0;
-    focusHeading();
+    onScroll();
+    if (place) restorePlace(place);
+    else focusHeading();
   }
 
   // --------------------------------------------------------------- status
@@ -200,18 +266,26 @@ export function mountShell(root: HTMLElement, app: App): Mounted {
     );
   }
 
+  /** The mounted stage has already tried to start WebGL, and says when it could not. */
+  const stageFailed = () => main.querySelector(".stage[data-fallback]") !== null;
+
   /** Shows the loading or error cover, and the notices under the header. */
   function renderStatus(): void {
     const state = app.store.get();
     const failed = state.phase === "error";
     const { live } = VIEWS[state.view];
     const covered = live && state.result === null;
+    const hadFocus = notices.contains(document.activeElement) || cover.contains(document.activeElement);
     body.toggleAttribute("data-covered", covered);
     if (covered) cover.replaceChildren(failed ? errorCover(state.error ?? "No reason was given.") : loading);
     const items: HTMLElement[] = [];
     if (failed && !covered) items.push(errorNotice(state));
-    if (live && !covered && !webglHidden && !supportsWebGL()) items.push(webglNotice());
+    if (live && !covered && !webglHidden && stageFailed()) items.push(webglNotice());
     notices.replaceChildren(...items);
+    // The button that was pressed may have just gone with its message.
+    if (!hadFocus || document.activeElement !== document.body) return;
+    if (covered) cover.focus({ preventScroll: true });
+    else focusHeading();
   }
 
   // -------------------------------------------------------------- routing
@@ -219,6 +293,12 @@ export function mountShell(root: HTMLElement, app: App): Mounted {
   function onHashChange(): void {
     const view = viewFromHash();
     if (view) app.store.set({ view, playing: false });
+  }
+
+  /** Brings a half hidden tab into the row for someone moving by keyboard. */
+  function onNavFocus(event: FocusEvent): void {
+    // A press must not move the row, or the click would miss its link.
+    if (event.target instanceof HTMLAnchorElement && event.target.matches(":focus-visible")) centre(event.target);
   }
 
   function onSkip(event: Event): void {
@@ -240,7 +320,10 @@ export function mountShell(root: HTMLElement, app: App): Mounted {
     if (!same && (state.phase !== "running" || state.result === null)) renderStatus();
   });
   window.addEventListener("hashchange", onHashChange);
+  window.addEventListener("scroll", onScroll, { passive: true });
+  main.addEventListener("scroll", onScroll, { passive: true });
   skip.addEventListener("click", onSkip);
+  nav.addEventListener("focusin", onNavFocus);
 
   onHashChange();
   showView();
@@ -250,7 +333,11 @@ export function mountShell(root: HTMLElement, app: App): Mounted {
       destroyed = true;
       stopView();
       stopStatus();
+      stopRestoring();
       window.removeEventListener("hashchange", onHashChange);
+      window.removeEventListener("scroll", onScroll);
+      main.removeEventListener("scroll", onScroll);
+      nav.removeEventListener("focusin", onNavFocus);
       skip.removeEventListener("click", onSkip);
       unmount();
       notices.replaceChildren();
