@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import * as published from "../../src/data/published.ts";
 import type { DocName, Published } from "../../src/data/published.ts";
 
-const { M2_RMSE, M2_GATE, M2_FAILURE, M3_STRESS, LONG_NEES, STATEMENTS } = published;
+const { M2_RMSE, M2_GATE, M2_FAILURE, M3_STRESS, LONG_NEES, SHIFTS, STATEMENTS } = published;
 
 const cache = new Map<string, string>();
 function readDoc(name: DocName): string {
@@ -61,6 +61,11 @@ describe("published numbers", () => {
 
   it.each(Object.entries(STATEMENTS))("statement %s is still in its report", (_name, s) => {
     expect(readDoc(s.doc).includes(s.quote), `"${s.quote}" is not in docs/${s.doc}`).toBe(true);
+  });
+
+  it.each(Object.entries(SHIFTS))("the %s shift is quoted exactly", (_name, s) => {
+    expect(readDoc(s.doc).includes(s.quote), `"${s.quote}" is not in docs/${s.doc}`).toBe(true);
+    expect(s.quote.match(/\(-?\d+,-?\d+\)/g)).toEqual(s.points);
   });
 });
 

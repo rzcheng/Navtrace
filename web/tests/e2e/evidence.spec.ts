@@ -21,3 +21,13 @@ test("each study carries its tag, its report and its numbers as a table", async 
     await expect(section.getByRole("table").first()).toBeVisible();
   }
 });
+
+test("a phone shows the opened tables whole", async ({ lab, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await lab.open("evidence");
+  for (const summary of await page.getByText("Numbers as a table").all()) await summary.click();
+  const tables = page.getByRole("region", { name: /^Table: / });
+  await expect(tables).toHaveCount(4);
+  const hidden = await tables.evaluateAll((boxes) => boxes.map((box) => box.scrollWidth - box.clientWidth));
+  expect(hidden).toEqual([0, 0, 0, 0]);
+});

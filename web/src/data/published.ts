@@ -213,6 +213,18 @@ export const M2_FAILURE: readonly FailureRow[] = [
   failure("| 70003 | 24 | 128.648 | 6.984 | 2.221 |", "70003", "24", "128.648", "6.984", "2.221"),
 ];
 
+/** How far faulty fixes are moved, (x, y) in meters, as the protocol prints it. */
+export const SHIFTS = {
+  offset: { doc: "m2_protocol.md", quote: "| Sustained offset | Add (6,-4) m to GPS in [20,40) s | 40 s |", points: ["(6,-4)"] },
+  spikes: {
+    doc: "m2_protocol.md",
+    quote: "| Spikes | At 12, 28, 44 s add (12,-8), (-10,12), (15,5) m respectively | 12.2, 28.2, 44.2 s |",
+    points: ["(12,-8)", "(-10,12)", "(15,5)"],
+  },
+  // The stress study uses the same offset.
+  stress: { doc: "m3_protocol.md", quote: "or +(6,-4) m GPS return during [22,27); later dropout [20,40) with clean or", points: ["(6,-4)"] },
+} as const satisfies Record<string, { doc: DocName; quote: string; points: readonly string[] }>;
+
 const REJECTED_ALL = "In early dropout, all three gated runs rejected all 76 clean fixes from 45–60 s.";
 
 export const M2_FACTS = {
@@ -330,6 +342,7 @@ export const M3_FACTS = {
   runsPerCondition: cite(M3, "140 stress runs (10 independent seeds × 7 paired conditions × 2 original EKFs)", "10"),
   stressRuns: cite(M3, "140 stress runs (10 independent seeds × 7 paired conditions × 2 original EKFs)", "140"),
   pairedRuns: cite(M3, M3_PAIRED, "10"),
+  weakStartWorse: cite(M3, "runs, and worse in 9/10 for each weak-start case. It is worse in 4/10 nominal,", "9"),
   notDurableLimitM: cite(M3, "**Eight runs meet the dwell but finish above 1 m:** weak-clean basic seeds", "1"),
 } as const;
 
@@ -424,19 +437,17 @@ export const FOLLOW_UP = {
 
 /** Statements repeated from the reports in words. The test checks these too. */
 export const STATEMENTS = {
-  // Timing of each case, repeated in the `about` and `pattern` lines above.
-  m2Spikes: { doc: "m2_protocol.md", quote: "| Spikes | At 12, 28, 44 s add (12,-8), (-10,12), (15,5) m respectively | 12.2, 28.2, 44.2 s |" },
+  // Timing of each case, repeated in the `about` and `pattern` lines above. SHIFTS quotes the rest.
   m2Dropout: { doc: "m2_protocol.md", quote: "| Dropout | Remove GPS in [20,40) s | 40 s |" },
-  m2Offset: { doc: "m2_protocol.md", quote: "| Sustained offset | Add (6,-4) m to GPS in [20,40) s | 40 s |" },
   m2Early: { doc: "m2_protocol.md", quote: "Remove GPS in [2,40) s, then add (6,-4) m in [40,45) s | 45 s |" },
   m3Early: { doc: "m3_protocol.md", quote: "- Original analytical trajectory: nominal; early dropout [2,22) s with clean" },
-  m3EarlyOffset: { doc: "m3_protocol.md", quote: "or +(6,-4) m GPS return during [22,27); later dropout [20,40) with clean or" },
   m3LaterOffset: { doc: "m3_protocol.md", quote: "offset return during [40,45). Both outages last 20 s. Return motion phase" },
   m3WeakStartMoves: { doc: "m3_protocol.md", quote: "- New weak-start family: same first 0.2 s and initial truth as original, then" },
   m3WeakStart: { doc: "m3_protocol.md", quote: "stationary through 20 s; from 20 s onward use original speed/rate commands," },
   gateHelps: { doc: M2, quote: "The gate reduced RMSE for all three seeds in the spike and sustained-offset" },
   gateHurts: { doc: M2, quote: "cases, but worsened it for all three seeds in the early-dropout/offset-return" },
   notConfidence: { doc: M2, quote: "These ranges are observed spread, not confidence intervals." },
+  neitherSettled: { doc: M2, quote: "- Early dropout + offset return: neither EKF met the criterion during the" },
   notDetection: { doc: M2, quote: "these particular injected faults, not a general detection-rate claim." },
   notForever: { doc: M2, quote: "horizon**, not proof that recovery can never happen." },
   limitedEvidence: { doc: M2, quote: "M2 stops here. Three seeds, one trajectory, constant gyro bias, and ideal wheel" },
@@ -445,9 +456,11 @@ export const STATEMENTS = {
   offlineSynthetic: { doc: M3, quote: "offline synthetic experiment, with no real-world validation or safety claim." },
   neesApproximate: { doc: LONG, quote: "for 2D position, [4.8247,7.3015] for all six states. These are approximate" },
   noFaultInLong: { doc: LONG, quote: "All GPS here is clean, with Gaussian measurement noise; rejection counts are" },
+  notDurable: { doc: LONG, quote: "1.282 m). Thus even the basic method's 30/30 settling result is not durable recovery." },
   notCoverage: { doc: COND, quote: "is a conditional-distribution diagnostic, not frequentist coverage across" },
   sharedStart: { doc: COND, quote: "Gaussian is an assumption shared with the EKF, not a verified true posterior." },
   candidateStopped: { doc: MOMENT, quote: "The recommendation is **not to advance this unchanged candidate to a navigation" },
+  errorShareUnknown: { doc: "prediction_closure.md", quote: "does not attempt to assign a fraction of the recorded 83021 error to it." },
   mixtureNoGo: { doc: "trajectory_mixture_results.md", quote: "finished on 2026-10-18 with a **no-go** decision." },
   observedDefer: { doc: "observed_trajectory_results.md", quote: "finished on 2026-10-18 with a **defer** decision." },
 } as const satisfies Record<string, { doc: DocName; quote: string }>;
