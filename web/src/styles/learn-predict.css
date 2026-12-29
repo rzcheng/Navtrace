@@ -6,22 +6,10 @@
   display: grid;
   gap: var(--gap-5);
 }
-.lpredict-text {
+.lpredict-side {
   display: grid;
   gap: var(--gap-3);
   align-content: start;
-}
-
-.lpredict-equation {
-  display: grid;
-  gap: var(--gap-2);
-  margin-top: var(--gap-2);
-  padding-top: var(--gap-3);
-  border-top: 1px solid var(--line);
-}
-
-.lpredict-equation .learn-terms > div {
-  grid-template-columns: 56px minmax(0, 1fr);
 }
 
 /* ------------------------------------------------------------------- stage */
@@ -35,7 +23,7 @@
   aspect-ratio: 35 / 25.2;
   width: 100%;
   /* Controls, drawing and results fit in one screen. */
-  max-height: 440px;
+  max-height: 500px;
   overflow: hidden;
   border-radius: var(--radius);
   background: var(--tarmac);
@@ -99,6 +87,12 @@
   fill: var(--paint);
   stroke: var(--tarmac-deep);
   stroke-width: 1.5;
+}
+.lpredict-robot .lpredict-grip {
+  stroke: var(--signal);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .lpredict-robot path {
   fill: none;
@@ -232,8 +226,6 @@ rect.lpredict-swung,
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--gap-3) var(--gap-4);
   margin: 0;
-  padding-bottom: var(--gap-3);
-  border-bottom: 1px solid var(--line);
 }
 .lpredict-readouts > div {
   display: flex;
@@ -266,8 +258,16 @@ rect.lpredict-swung,
 }
 @container lpredict (min-width: 900px) {
   .lpredict-layout {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 9fr);
-    gap: var(--gap-6);
+    grid-template-columns: 320px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: var(--gap-5) var(--gap-6);
+  }
+  .lpredict-figure {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+  .lpredict-readouts {
+    grid-template-columns: 1fr;
   }
 }
 

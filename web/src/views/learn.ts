@@ -4,7 +4,7 @@ import type { RunResult } from "../core/contract.ts";
 import { GRID_STEP_US, SENSOR, STATE, STATE_SIZE } from "../core/contract.ts";
 import { docUrl } from "../data/published.ts";
 import { mountBias } from "../learn/bias.ts";
-import { sym } from "../learn/equation.ts";
+import { drawer, sym } from "../learn/equation.ts";
 import { mountGate } from "../learn/gate.ts";
 import { mountPredict } from "../learn/predict.ts";
 import { mountUpdate } from "../learn/update.ts";
@@ -96,12 +96,11 @@ function sensorLane(name: string, quantity: string, kind: "gyro" | "wheel" | "gp
   const coming = svg("path", { class: "learn-mark learn-mark-coming" });
   const arrived = svg("path", { class: "learn-mark" });
   const now = svg("path", { class: "learn-mark learn-mark-now" });
-  const count = el("span", { class: "learn-lane-what" }, quantity);
   const value = el("span", { class: "learn-lane-value num" });
   const node = el(
     "div",
     { class: `learn-lane learn-lane-${kind}` },
-    el("p", { class: "learn-lane-head" }, el("strong", {}, name), count, value),
+    el("p", { class: "learn-lane-head" }, el("strong", {}, name), el("span", { class: "learn-lane-what" }, quantity), value),
     laneSvg(coming, arrived, now),
   );
   let readings: Reading[] = [];
@@ -111,7 +110,6 @@ function sensorLane(name: string, quantity: string, kind: "gyro" | "wheel" | "gp
     node,
     load(next) {
       readings = next;
-      count.textContent = `${quantity}, ${next.length} ${next.length === 1 ? "reading" : "readings"}`;
     },
     show(step) {
       const past = readings.filter((r) => r.step <= step);
@@ -165,7 +163,7 @@ function mountOpening(app: App): Mounted & { node: HTMLElement } {
       "p",
       { class: "learn-lane-head" },
       el("strong", {}, "Basic EKF"),
-      el("span", { class: "learn-lane-what" }, "doubt about speed"),
+      el("span", { class: "learn-lane-what" }, "speed uncertainty, 1 std dev"),
       stdValue,
     ),
     laneSvg(area, line),
@@ -183,13 +181,14 @@ function mountOpening(app: App): Mounted & { node: HTMLElement } {
   });
   const play = el("button", { class: "btn btn-primary learn-play", type: "button", disabled: true }, "Play");
   const clock = el("p", { class: "learn-clock num" });
-  const ahead = el("p", {});
+  /** Only while there is no recording to draw. */
+  const waiting = el("p", {});
   const plates = {
     gyro: el("li", {}, "Gyro"),
     wheel: el("li", {}, "Wheel"),
     gps: el("li", {}, "GPS"),
   };
-  const now = el("div", { class: "learn-now" }, clock, ahead, el("ul", {}, plates.gyro, plates.wheel, plates.gps));
+  const now = el("div", { class: "learn-now" }, clock, waiting, el("ul", {}, plates.gyro, plates.wheel, plates.gps));
   const origin = el("p", { class: "learn-origin small" });
 
   const node = el(
@@ -209,25 +208,7 @@ function mountOpening(app: App): Mounted & { node: HTMLElement } {
       el("div", { class: "learn-playhead", "aria-hidden": "true" }, el("span", {})),
     ),
     el("div", { class: "learn-loop" }, loopRoad(), now),
-    el("div", { class: "learn-play-row" }, play, el("p", { class: "small" }, "Ten times slower than the robot drove. Or drag the yellow handle.")),
-    el(
-      "figcaption",
-      { class: "learn-caption" },
-      el(
-        "p",
-        {},
-        el("strong", {}, "Predict"),
-        " moves the estimate ahead to the time of the next reading. ",
-        el("strong", {}, "Correct"),
-        " compares the estimate with that reading and shifts it part of the way. When readings share a time stamp, the order is gyro, wheel, GPS.",
-      ),
-      el(
-        "p",
-        {},
-        "The blue trace is the filter's own doubt about speed, as one standard deviation. It climbs with every prediction and drops at every wheel reading. The bottom of its lane is zero.",
-      ),
-      origin,
-    ),
+    el("div", { class: "learn-play-row" }, play, el("span", { class: "small" }, `1/${PLAY_SECONDS} speed`), origin),
   );
 
   let opening: Opening | null = null;
@@ -246,7 +227,6 @@ function mountOpening(app: App): Mounted & { node: HTMLElement } {
       plates[id].toggleAttribute("data-on", here[id]);
       if (here[id]) names.push(id === "gps" ? "GPS" : id);
     }
-    ahead.textContent = step === 0 ? "Start, then correct with" : `Predict ${GRID_STEP_US / 1000} ms, correct with`;
     stdValue.textContent = `${fixed(opening.speedStd[step], 3)} m/s`;
     if (slider.valueAsNumber !== step) slider.value = String(step);
     slider.setAttribute("aria-valuetext", `${seconds(timeS, 2)}, correcting with ${names.join(", ")}`);
@@ -258,10 +238,11 @@ function mountOpening(app: App): Mounted & { node: HTMLElement } {
     node.toggleAttribute("data-empty", opening === null);
     if (!result || !opening) {
       stop();
-      ahead.textContent = failed ? "The C++ filter did not load" : "Loading the C++ filter";
-      origin.textContent = failed ? "There is no recording to draw." : "";
+      waiting.textContent = failed ? "The C++ filter did not load" : "Loading the C++ filter";
+      origin.replaceChildren();
       return;
     }
+    waiting.textContent = "";
     lanes.gyro.load(opening.gyro);
     lanes.wheel.load(opening.wheel);
     lanes.gps.load(opening.gps);
@@ -274,9 +255,7 @@ function mountOpening(app: App): Mounted & { node: HTMLElement } {
     area.setAttribute("d", `${trace}V${LANE.height}H0Z`);
     origin.replaceChildren(
       el("span", { class: "tag-live" }, "Live demo"),
-      `The first second of the recording now loaded in the Lab, seed ${result.recording.spec.seed}. ` +
-        "The readings are simulated and the blue trace comes from the C++ filter. " +
-        "Height in the gyro and wheel lanes shows the size of the reading.",
+      `First second in the Lab, seed ${result.recording.spec.seed}`,
     );
     show(step);
   }
@@ -344,13 +323,23 @@ function robotFromAbove(): SVGElement {
   );
 }
 
-function svgSymbol(x: number, y: number, main: string, sub: string, name: string, anchor = "start"): SVGElement {
+/** A symbol, its name, and under them a plate naming the sensor that sees it. */
+function stateLabel(x: number, y: number, main: string, sub: string, name: string, sensor: string): SVGElement {
+  const seen = sensor !== "";
+  const plate = sensor || "No sensor";
+  const width = 16 + plate.length * 10.5;
   return svg(
-    "text",
-    { x, y, "text-anchor": anchor },
-    svg("tspan", { class: "learn-draw-symbol" }, main),
-    sub ? svg("tspan", { class: "learn-draw-sub", dy: 5 }, sub) : null,
-    svg("tspan", { class: "learn-draw-name", dx: 7, dy: sub ? -5 : 0 }, name),
+    "g",
+    {},
+    svg(
+      "text",
+      { x, y },
+      svg("tspan", { class: "learn-draw-symbol" }, main),
+      sub ? svg("tspan", { class: "learn-draw-sub", dy: 5 }, sub) : null,
+      svg("tspan", { class: "learn-draw-name", dx: 7, dy: sub ? -5 : 0 }, name),
+    ),
+    svg("rect", { class: `learn-draw-plate${seen ? "" : " is-none"}`, x, y: y + 11, width, height: 27, rx: 3 }),
+    svg("text", { class: `learn-draw-sensor${seen ? "" : " is-none"}`, x: x + width / 2, y: y + 31, "text-anchor": "middle" }, plate),
   );
 }
 
@@ -370,10 +359,10 @@ function stateDrawing(): SVGElement {
     "svg",
     {
       class: "learn-draw",
-      viewBox: "0 0 600 440",
+      viewBox: "44 14 596 416",
       role: "img",
       "aria-label":
-        "Robot seen from above on x and y axes. Position is read off the axes, heading is the angle from the x axis, speed points out of the nose, turn rate curls counterclockwise, and the gyro sits on the deck.",
+        "Illustration of the robot from above on x and y axes. GPS measures position, read off the axes. The wheel measures speed, out of the nose. The gyro measures turn rate, counterclockwise, plus its own bias. No sensor measures heading, the angle from the x axis.",
     },
     svg("defs", {}, arrowhead("learn-arrow")),
     svg("path", { class: "learn-draw-axis", d: "M56 400H584M56 400V24", "marker-end": "url(#learn-arrow)" }),
@@ -382,35 +371,35 @@ function stateDrawing(): SVGElement {
     svg("text", { x: 68, y: 32 }, "world y"),
     svg("path", { class: "learn-draw-drop", d: `M${x} ${y}V400M${x} ${y}H56` }),
     svg("path", { class: "learn-draw-tick", d: `M${x} 392V408M48 ${y}H64` }),
-    svgSymbol(x, 428, "p", "x", "position", "middle"),
-    svgSymbol(68, y - 12, "p", "y", "position"),
+    stateLabel(x + 14, 352, "p", "x", "position", "GPS"),
+    stateLabel(72, y - 54, "p", "y", "position", "GPS"),
     svg("path", { class: "learn-draw-drop", d: `M${x} ${y}H520` }),
     svg("g", { transform: `translate(${x} ${y}) rotate(${-turn})` }, robotFromAbove()),
     svg("path", { class: "learn-draw-arc", d: `M${at(178, 0)}A178 178 0 0 0 ${at(178)}`, "marker-end": "url(#learn-arrow)" }),
-    svgSymbol(484, 196, "yaw", "", "heading"),
+    stateLabel(490, 176, "yaw", "", "heading", ""),
     svg("path", { class: "learn-draw-move", d: `M${at(80)}L${at(212)}`, "marker-end": "url(#learn-arrow)" }),
-    svgSymbol(476, 104, "v", "", "speed"),
+    stateLabel(506, 92, "v", "", "speed", "Wheel"),
     svg("path", {
       class: "learn-draw-move",
       d: `M${at(112, angle - 0.75)}A112 112 0 0 0 ${at(112, angle - 1.95)}`,
       "marker-end": "url(#learn-arrow)",
     }),
-    svgSymbol(262, 84, "\u03c9", "", "turn rate", "middle"),
+    stateLabel(222, 62, "\u03c9", "", "turn rate", "Gyro"),
     svg("path", { class: "learn-draw-lead", d: `M${at(-40)}L226 316` }),
-    svgSymbol(222, 334, "b", "", "gyro bias", "end"),
+    stateLabel(122, 326, "b", "", "gyro bias", "Gyro"),
     svg("circle", { class: "learn-draw-center", cx: x, cy: y, r: 5 }),
   );
 }
 
-const gyroReading = () => el("span", {}, "Gyro, as ", sym("\u03c9"), " + ", sym("b"));
+const gyroReading = () => el("span", {}, "Gyro: ", sym("\u03c9"), " + ", sym("b"));
 
 /** Symbols as in docs/model.md. */
 const STATE_ROWS: [(Node | string)[], string, string, Node | string][] = [
   [[sym("p", "x"), ", ", sym("p", "y")], "Position", "m", "GPS"],
-  [[sym("yaw")], "Heading, counterclockwise from the x axis", "rad", "No sensor"],
+  [[sym("yaw")], "Heading from the x axis", "rad", "No sensor"],
   [[sym("v")], "Forward speed", "m/s", "Wheel"],
   [[sym("\u03c9")], "Turn rate", "rad/s", gyroReading()],
-  [[sym("b")], "Gyro bias, a slow error in every gyro reading", "rad/s", gyroReading()],
+  [[sym("b")], "Gyro bias", "rad/s", gyroReading()],
 ];
 
 function stateSection(): HTMLElement {
@@ -422,52 +411,41 @@ function stateSection(): HTMLElement {
       { class: "learn-inner learn-state" },
       el(
         "div",
-        { class: "learn-prose" },
+        { class: "learn-side" },
         el("h2", { id: "learn-state-title" }, "Six numbers describe the robot"),
-        el(
-          "p",
-          {},
-          "Everything the filter believes about the robot is in this state. No sensor reports heading, and the gyro cannot tell its own bias from a real turn, so both have to be worked out by comparing sensors over time.",
-        ),
-        el(
-          "p",
-          {},
-          "Next to the state the filter keeps a 6 by 6 covariance matrix. It records how unsure the filter is about each number, and which errors tend to occur together.",
-        ),
+        el("p", {}, "The filter also keeps how unsure it is of each one, in a 6 by 6 covariance matrix."),
+        drawer("Symbols and units", stateTable()),
       ),
-      el(
-        "figure",
-        { class: "learn-draw-figure" },
-        stateDrawing(),
-        el("figcaption", { class: "small muted" }, "The robot from above. An illustration, not to scale."),
-      ),
-      el(
-        "table",
-        { class: "learn-state-table" },
-        el("caption", { class: "visually-hidden" }, "The six state variables"),
+      el("figure", { class: "learn-draw-figure" }, stateDrawing()),
+    ),
+  );
+}
+
+const stateTable = () =>
+  el(
+    "table",
+    { class: "learn-state-table" },
+    el("caption", { class: "visually-hidden" }, "The six state variables"),
+    el(
+      "thead",
+      {},
+      el("tr", {}, ...["Symbol", "Meaning", "Unit", "Measured by"].map((t) => el("th", { scope: "col" }, t))),
+    ),
+    el(
+      "tbody",
+      {},
+      ...STATE_ROWS.map(([name, meaning, unit, by]) =>
         el(
-          "thead",
+          "tr",
           {},
-          el("tr", {}, ...["Symbol", "Meaning", "Unit", "Measured by"].map((t) => el("th", { scope: "col" }, t))),
-        ),
-        el(
-          "tbody",
-          {},
-          ...STATE_ROWS.map(([name, meaning, unit, by]) =>
-            el(
-              "tr",
-              {},
-              el("th", { scope: "row" }, ...name),
-              el("td", {}, meaning),
-              el("td", { class: "num" }, unit),
-              el("td", {}, by),
-            ),
-          ),
+          el("th", { scope: "row" }, ...name),
+          el("td", {}, meaning),
+          el("td", { class: "num" }, unit),
+          el("td", {}, by),
         ),
       ),
     ),
   );
-}
 
 // --------------------------------------------------------- the explainers
 
@@ -552,67 +530,87 @@ function mountExplainers(app: App): Mounted & { nodes: HTMLElement[] } {
 
 // ----------------------------------------------------------------- limits
 
-const LIMITS: [string, string][] = [
+/** 64 units high, starting at `left` so that it lines up with the words. Class "a" is the part the filter gets wrong. */
+const limitDrawing = (left: number, children: SVGElement[]) =>
+  svg("svg", { class: "learn-limit-draw", viewBox: `${left} 0 120 64`, "aria-hidden": "true" }, ...children);
+const stroke = (d: string, kind = "") => svg("path", { class: kind, d });
+const dot = (cx: number, cy: number, r: number, kind = "") => svg("circle", { class: kind, cx, cy, r });
+const smallRobot = (x: number, y: number, size = 0.3) =>
+  svg("g", { transform: `translate(${x} ${y}) scale(${size})` }, robotFromAbove());
+
+const LIMITS: [name: string, words: string, left: number, drawing: SVGElement[]][] = [
+  [
+    "Real drives",
+    "Simulated runs only. Not for navigation.",
+    25,
+    [stroke("M26 6H94V48H26ZM48 60H72M60 48V60"), stroke("M34 40C46 40 46 18 60 18S74 34 86 14", "dash")],
+  ],
   [
     "Wheel slip",
-    "The filter takes wheel speed as the robot's forward speed plus some noise. A spinning or sliding wheel would mislead it, and no run on this site simulates one.",
+    "Would mislead it. Never simulated here.",
+    9,
+    [stroke("M10 56H110"), dot(66, 34, 22), dot(66, 34, 4, "solid"), stroke("M52 34A14 14 0 0 1 78 27M79 18V28H69"), stroke("M12 48H32M20 40H36", "a")],
   ],
-  ["Sideways motion", "The robot is assumed to move only where its nose points, forward or in reverse."],
-  ["Three dimensions", "The ground is flat. There is no height, pitch or roll, and no accelerometer."],
   [
-    "Awkward sensors",
-    "The sensors are assumed calibrated and mounted at one point. Readings must arrive in time order; a late one is refused, not sorted in.",
+    "Sideways motion",
+    "Assumed never to happen.",
+    36,
+    [smallRobot(60, 22), stroke("M60 42V60M53 53L60 60L67 53", "a")],
+  ],
+  [
+    "Hills",
+    "Flat ground: no height, pitch or roll.",
+    7,
+    [stroke("M8 58H112L74 22Z"), svg("g", { transform: "translate(44 33) rotate(-29)" }, stroke("M-15 -13H9Q15 -13 15 -4H-15Z"), dot(-8, 0, 5, "solid"), dot(8, 0, 5, "solid"))],
+  ],
+  [
+    "Sensor placement",
+    "All calibrated, all at one point.",
+    20,
+    [smallRobot(60, 32, 0.52), dot(39, 32, 7, "a"), dot(66, 18, 5, "a"), dot(86, 40, 5, "a")],
+  ],
+  [
+    "Late readings",
+    "Refused, not sorted in.",
+    9,
+    [stroke("M10 50H110M24 38V50M48 38V50M96 38V50"), stroke("M72 38V50", "a dash"), stroke("M108 34C104 12 80 12 73 30M69 21L72.500 31L82 27", "a")],
   ],
   [
     "Recovery",
-    "If the gate starts rejecting good GPS, nothing resets the filter or widens its uncertainty to let GPS back in.",
+    "Nothing resets it after a wrong rejection.",
+    13,
+    [svg("ellipse", { class: "dash", cx: 38, cy: 36, rx: 24, ry: 14 }), dot(38, 36, 4, "solid"), dot(90, 24, 11), stroke("M85 19L95 29M95 19L85 29", "a")],
   ],
   [
-    "A check on its confidence",
-    "The covariance is the filter's own claim about its accuracy. The filter can be confident and wrong, and then reject good GPS.",
+    "Self-check",
+    "It can be confident and wrong.",
+    21,
+    [svg("ellipse", { cx: 34, cy: 34, rx: 12, ry: 7 }), dot(34, 34, 3, "solid"), stroke("M52 34H76", "a dash"), stroke("M92 24L102 34L92 44L82 34Z")],
   ],
 ];
 
-function limitsSection(): HTMLElement {
-  return el(
+const limitsSection = () =>
+  el(
     "section",
     { class: "learn-band", "aria-labelledby": "learn-limits-title" },
     el(
       "div",
-      { class: "learn-inner learn-limits" },
+      { class: "learn-inner" },
+      el("h2", { id: "learn-limits-title" }, "What this model leaves out"),
       el(
-        "div",
-        { class: "learn-prose" },
-        el("h2", { id: "learn-limits-title" }, "What this model leaves out"),
-        el("p", {}, "The filter is a small offline experiment on simulated drives. It is not a navigation system to rely on."),
-        el(
-          "p",
-          {},
-          "The equations, units and assumptions are written down in ",
-          el("a", { href: MODEL_URL, target: "_blank", rel: "noopener" }, "docs/model.md"),
-          ".",
-        ),
+        "ul",
+        { class: "learn-limits" },
+        ...LIMITS.map(([name, words, left, drawing]) => el("li", {}, limitDrawing(left, drawing), el("h3", {}, name), el("p", {}, words))),
       ),
-      el("dl", {}, ...LIMITS.map(([name, text]) => el("div", {}, el("dt", {}, name), el("dd", {}, text)))),
+      el("a", { class: "small", href: MODEL_URL, target: "_blank", rel: "noopener" }, "Equations and assumptions"),
     ),
   );
-}
 
 const closing = () =>
   el(
-    "section",
-    { class: "learn-end", "aria-labelledby": "learn-end-title" },
-    el(
-      "div",
-      { class: "learn-inner" },
-      el(
-        "div",
-        { class: "learn-prose" },
-        el("h2", { id: "learn-end-title" }, "See it go wrong"),
-        el("p", {}, "The guided tour replays a recording in which GPS comes back after an outage and the gate turns it away."),
-      ),
-      el("a", { class: "btn btn-primary", href: "#tour" }, "Take the guided tour"),
-    ),
+    "div",
+    { class: "learn-end" },
+    el("div", { class: "learn-inner" }, el("a", { class: "btn btn-primary", href: "#tour" }, "Take the guided tour")),
   );
 
 /** Short visual explainers of the EKF, read top to bottom. */
@@ -630,11 +628,6 @@ export function mountLearn(root: HTMLElement, app: App): Mounted {
         "div",
         { class: "learn-inner" },
         el("h1", {}, "How the filter works"),
-        el(
-          "p",
-          { class: "learn-intro" },
-          "The robot has a gyro, a wheel sensor and GPS, and each one is wrong in its own way. An extended Kalman filter (EKF) blends them into one estimate by repeating two steps, once for every reading.",
-        ),
         opening.node,
       ),
     ),

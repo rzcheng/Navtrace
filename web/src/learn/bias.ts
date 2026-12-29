@@ -3,14 +3,13 @@ import type { App, Mounted } from "../core/app.ts";
 import type { Engine, MethodId, SensorLog, Truth } from "../core/contract.ts";
 import { GRID_STEP_US, SENSOR, STATE, STATE_SIZE } from "../core/contract.ts";
 import { DEFAULT_SPEC, FILTER_CONF } from "../core/config.ts";
-import { docUrl } from "../data/published.ts";
 import { buildRecording } from "../sim/recording.ts";
 import { el, svg } from "../ui/dom.ts";
 import { fixed, meters } from "../ui/format.ts";
 import { IDENTITY } from "../ui/identity.ts";
 import { ignoreScrollTouch } from "../ui/touch-range.ts";
 import { dragSideways } from "./drag.ts";
-import { formula, sym, symbolList } from "./equation.ts";
+import { drawer, formula, sym, symbolList } from "./equation.ts";
 
 /** The figure covers the first part of the 60 s recording. */
 const SHOWN_S = 30;
@@ -19,7 +18,7 @@ const STEP_S = GRID_STEP_US / 1e6;
 
 /** Bias axis in rad/s, shared by both charts so the bands compare directly. */
 const BIAS = { low: -0.04, high: 0.04, ticks: [-0.03, 0, 0.03] };
-const CHART = { height: 176, left: 46, right: 10, top: 10, bottom: 26 };
+const CHART = { height: 180, left: 46, right: 10, top: 10, bottom: 32 };
 /** Plotted points are this many 100 Hz samples apart, or 0.04 s. */
 const DRAW_EVERY = 4;
 
@@ -100,44 +99,14 @@ export function mountBias(root: HTMLElement, app: App): Mounted {
   const article = el(
     "article",
     { class: "lbias", "aria-labelledby": "lbias-title" },
-    el(
-      "div",
-      { class: "lbias-intro" },
-      el(
-        "div",
-        { class: "lbias-text" },
-        el("h2", { id: "lbias-title" }, "The gyro cannot tell a turn from its own bias"),
-        el(
-          "p",
-          {},
-          "A gyro reports turn rate plus a steady error, its bias. One reading cannot say which part is which. " +
-            "GPS over time can: if the fixes show the robot driving straight, any turning the gyro reports is bias.",
-        ),
-        el(
-          "p",
-          {},
-          "This works only while the robot moves. Parked, GPS does not reliably reveal heading or bias. " +
-            "Once GPS stops, the bias the filter has not found keeps bending its path. Dead reckoning never uses GPS, so all of its bias stays.",
-        ),
-      ),
-      el(
-        "div",
-        { class: "lbias-equation" },
-        formula(sym("h"), "(", sym("s"), ") = ", sym("\u03c9"), " + ", sym("b")),
-        symbolList([
-          [el("span", {}, sym("h"), "(", sym("s"), ")"), "gyro reading the filter expects"],
-          [sym("\u03c9"), "turn rate"],
-          [sym("b"), "gyro bias"],
-        ]),
-      ),
-    ),
+    el("h2", { id: "lbias-title" }, "The gyro cannot tell a turn from its own bias"),
+    el("p", {}, "GPS can, while the robot moves. Once GPS stops, the bias not yet found keeps bending the path."),
     el(
       "figure",
       { class: "lbias-figure" },
       el(
         "div",
         { class: "lbias-control" },
-        el("span", { class: "tag-live" }, "Live demo"),
         el("div", { class: "lbias-control-head" }, el("label", { for: "lbias-gps" }, "Seconds of GPS the filter gets"), chosen),
         slider,
         el("div", { class: "lbias-ticks", "aria-hidden": "true" }, ...[2, 5, 8, 11, 14, 17, 20].map((t) => el("span", {}, String(t)))),
@@ -149,8 +118,8 @@ export function mountBias(root: HTMLElement, app: App): Mounted {
         el(
           "ul",
           { class: "lbias-key" },
-          el("li", {}, swatch("estimate"), "Estimated bias, one standard deviation either side"),
-          el("li", {}, swatch("true"), `True bias, ${trueBias} rad/s`),
+          el("li", {}, swatch("estimate"), "Estimated bias \u00b1 1 std dev"),
+          el("li", {}, swatch("true"), `True bias ${trueBias} rad/s`),
         ),
         cut.node,
         full.node,
@@ -158,14 +127,19 @@ export function mountBias(root: HTMLElement, app: App): Mounted {
       map.node,
       el(
         "figcaption",
-        { class: "small muted" },
-        `Estimates and bands come from the C++ filter running in this browser, on the first ${SHOWN_S} s of the nominal recording, ` +
-          `development seed ${DEFAULT_SPEC.seed}. The page compares them with the simulated truth, which the filter never sees. ` +
-          "The band is the filter\u2019s own uncertainty. While it is wide, an estimate near the truth can be chance. " +
-          "Heading error and sensor noise also add to the distance off course. Model: ",
-        el("a", { href: docUrl("model.md"), target: "_blank", rel: "noopener" }, "docs/model.md"),
-        ".",
+        { class: "learn-source small" },
+        el("span", { class: "tag-live" }, "Live demo"),
+        `First ${SHOWN_S} s of the nominal recording, seed ${DEFAULT_SPEC.seed}. Heading error and noise add to the distance too.`,
       ),
+    ),
+    drawer(
+      "Equations",
+      formula(sym("h"), "(", sym("s"), ") = ", sym("\u03c9"), " + ", sym("b")),
+      symbolList([
+        [el("span", {}, sym("h"), "(", sym("s"), ")"), "gyro reading the filter expects"],
+        [sym("\u03c9"), "turn rate"],
+        [sym("b"), "gyro bias. A parked robot does not reliably reveal it."],
+      ]),
     ),
   );
   root.append(article);
@@ -317,7 +291,8 @@ function createChart(title: string, trueBias: number, stop?: { read(): number; c
         const x = toX(stopS);
         parts.push(
           svg("line", { class: "lbias-stop", x1: x, x2: x, y1: CHART.top, y2: bottom }),
-          svg("circle", { class: "lbias-knob", cx: x, cy: bottom, r: 8 }),
+          svg("circle", { class: "lbias-knob", cx: x, cy: bottom, r: 12 }),
+          svg("path", { class: "lbias-grip", d: `M${x - 3} ${bottom - 4}l-4 4l4 4M${x + 3} ${bottom - 4}l4 4l-4 4` }),
           svg("text", { class: "lbias-note", x: x + 8, y: CHART.top + 14 }, "No GPS"),
         );
       }
@@ -385,35 +360,37 @@ function createMap() {
   const plot = el("div", { class: "lbias-tarmac" }, drawing);
   const cell = () => el("td", { class: "num" }, "n/a");
   const cells = { drLeft: cell(), drMiss: cell(), ekfLeft: cell(), ekfMiss: cell() };
-  const ekfName = el("span", {}, IDENTITY.ekf.name);
+  const keyMiss = { dr: el("span", { class: "num" }), ekf: el("span", { class: "num" }) };
   const pathKey = (id: "truth" | "dr" | "ekf") =>
     svg(
       "svg",
       { class: "lbias-pathkey", viewBox: "0 0 28 12", width: 28, height: 12, "aria-hidden": "true" },
       svg("path", { d: "M1 6H27", stroke: IDENTITY[id].onPaper, "stroke-dasharray": IDENTITY[id].dash }),
     );
-  const name = (id: "truth" | "dr" | "ekf", words: Node | string) => el("span", { class: "lbias-name" }, pathKey(id), words);
+  const name = (id: "truth" | "dr" | "ekf", ...miss: Node[]) => el("li", {}, pathKey(id), IDENTITY[id].name, ...miss);
+  const table = el(
+    "table",
+    {},
+    el("caption", {}, `Bias left over and distance off course at ${SHOWN_S} s`),
+    el(
+      "thead",
+      {},
+      el("tr", {}, el("td", {}), el("th", { scope: "col" }, "Bias left over, rad/s"), el("th", { scope: "col" }, `Off course at ${SHOWN_S} s`)),
+    ),
+    el(
+      "tbody",
+      {},
+      el("tr", {}, el("th", { scope: "row" }, IDENTITY.dr.name), cells.drLeft, cells.drMiss),
+      el("tr", {}, el("th", { scope: "row" }, IDENTITY.ekf.name), cells.ekfLeft, cells.ekfMiss),
+    ),
+  );
   const node = el(
     "section",
     { class: "lbias-road" },
-    el("h3", {}, "Bias left over bends the path"),
+    el("h3", {}, `Off course after ${SHOWN_S} s`),
     plot,
-    el(
-      "table",
-      { class: "lbias-table" },
-      el("caption", { class: "visually-hidden" }, `Bias left over and distance off course at ${SHOWN_S} s`),
-      el(
-        "thead",
-        {},
-        el("tr", {}, el("td", {}, name("truth", IDENTITY.truth.name)), el("th", { scope: "col" }, "Bias left over, rad/s"), el("th", { scope: "col" }, `Off course at ${SHOWN_S} s`)),
-      ),
-      el(
-        "tbody",
-        {},
-        el("tr", {}, el("th", { scope: "row" }, name("dr", IDENTITY.dr.name)), cells.drLeft, cells.drMiss),
-        el("tr", {}, el("th", { scope: "row" }, name("ekf", ekfName)), cells.ekfLeft, cells.ekfMiss),
-      ),
-    ),
+    el("ul", { class: "lbias-key", "aria-hidden": "true" }, name("truth"), name("dr", keyMiss.dr), name("ekf", keyMiss.ekf)),
+    el("div", { class: "visually-hidden" }, table),
   );
 
   const draw = () => {
@@ -494,9 +471,8 @@ function createMap() {
       const left = (run: Drive) => fixed(trueBias - run.bias[LAST]!, 4).replace("-", "\u2212");
       cells.drLeft.textContent = left(dr);
       cells.ekfLeft.textContent = left(ekf);
-      cells.drMiss.textContent = meters(dr.missM, 1);
-      cells.ekfMiss.textContent = meters(ekf.missM, 1);
-      ekfName.textContent = `${IDENTITY.ekf.name}, ${gpsS} s of GPS`;
+      cells.drMiss.textContent = keyMiss.dr.textContent = meters(dr.missM, 1);
+      cells.ekfMiss.textContent = keyMiss.ekf.textContent = meters(ekf.missM, 1);
       drawing.setAttribute(
         "aria-label",
         `Top view of the first ${SHOWN_S} s. Dead reckoning ends ${meters(dr.missM, 1)} from the true position. ` +

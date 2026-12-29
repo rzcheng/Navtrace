@@ -8,39 +8,20 @@ import { covarianceEllipse } from "../core/ellipse.ts";
 import { el, svg } from "../ui/dom.ts";
 import { fixed, meters } from "../ui/format.ts";
 import { ignoreScrollTouch } from "../ui/touch-range.ts";
-import { formula, sup, sym, symbolList } from "./equation.ts";
+import { drawer, formula, sup, sym, symbolList } from "./equation.ts";
 
 /** Interactive explainer: a GPS fix pulls the estimate part of the way. */
 export function mountUpdate(root: HTMLElement, app: App): Mounted {
   const pull = createPull();
   const real = createRealUpdate();
-  const source = el("p", { class: "small muted" });
 
   const article = el(
     "article",
     { class: "learn-update", "aria-labelledby": "learn-update-title" },
     el("h2", { id: "learn-update-title" }, "A GPS fix pulls the estimate part of the way"),
-    el(
-      "p",
-      {},
-      "The filter does not jump to a new fix. It covers a fraction of the distance, called the Kalman gain. " +
-        "The less certain the prediction is compared with the fix, the larger the gain.",
-    ),
+    el("p", {}, "It covers a share of the distance, the Kalman gain. The less certain the prediction, the larger the share."),
     el("div", { class: "learn-update-figure" }, pull.node, real.node),
-    el(
-      "p",
-      {},
-      "The real filter does this in six dimensions, so a position fix can also correct heading, speed, turn rate and " +
-        "gyro bias. It updates the covariance with the Joseph form, which holds up better against rounding error.",
-    ),
-    equation(),
-    el(
-      "p",
-      {},
-      "The code never forms the inverse of ", sym("S"), ". It solves for the gain with a Cholesky factorization instead. " +
-        "After the correction it wraps yaw back into one full turn.",
-    ),
-    source,
+    drawer("Equations", equation()),
   );
   root.append(article);
 
@@ -51,14 +32,7 @@ export function mountUpdate(root: HTMLElement, app: App): Mounted {
   resize.observe(pull.plot);
   resize.observe(real.plot);
 
-  const unwatchResult = app.store.watch((s) => s.result, (result) => {
-    real.show(result);
-    source.textContent =
-      "Source: the bells are an Illustration computed by this page. " +
-      (result
-        ? `The real update is from the current Live demo run of the C++ filter, seed ${result.recording.spec.seed}.`
-        : "The real update appears when the C++ filter has run.");
-  });
+  const unwatchResult = app.store.watch((s) => s.result, (result) => real.show(result));
   const unwatchPhase = app.store.watch((s) => s.phase, (phase) => real.setFailed(phase === "error"));
 
   return {
@@ -94,31 +68,33 @@ function equation(): HTMLElement {
       [sym("H"), "picks position out of the state"],
       [sym("r"), "fix minus predicted position"],
       [sym("R"), "covariance of the fix"],
-      [sym("S"), el("span", {}, "covariance of ", sym("r"))],
-      [el("span", {}, sym("P"), ", ", sym("P\u2032")), "state covariance before and after"],
-      [sym("K"), "Kalman gain: how much of the miss goes into each part of the state"],
-      [sym("I"), "identity matrix"],
+      [sym("S"), el("span", {}, "covariance of ", sym("r"), "; factored (Cholesky), not inverted")],
+      [el("span", {}, sym("P"), ", ", sym("P\u2032")), "state covariance before and after, in Joseph form"],
+      [sym("K"), "gain, for all six numbers at once"],
     ]),
   );
 }
 
-function legendRow(kind: "before" | "fix" | "after", name: string, ...values: Node[]): HTMLElement {
-  const shape =
-    kind === "fix"
-      ? svg("path", { d: "M10 3 L15 8 L10 13 L5 8 Z" })
-      : svg("ellipse", { cx: 10, cy: 8, rx: 8, ry: 5 });
-  const swatch = svg("svg", { class: `learn-update-swatch is-${kind}`, viewBox: "0 0 20 16", width: 20, height: 16, "aria-hidden": "true" }, shape);
-  return el("tr", {}, el("th", { scope: "row" }, swatch as unknown as Node, name), ...values);
+type Kind = "before" | "fix" | "after";
+
+function swatch(kind: Kind): SVGElement {
+  const shape = svg("path", { d: "M1 14C8 14 7 3 11 3S14 14 21 14" });
+  return svg("svg", { class: `learn-update-swatch is-${kind}`, viewBox: "0 0 22 16", width: 22, height: 16, "aria-hidden": "true" }, shape);
 }
 
+const row = (name: string, ...values: Node[]) => el("tr", {}, el("th", { scope: "row" }, name), ...values);
+
+/** The drawings show these values, so the tables are for screen readers. */
+
 function valueTable(caption: string, columns: string[], rows: HTMLElement[]): HTMLElement {
-  return el(
+  const table = el(
     "table",
-    { class: "learn-update-table" },
-    el("caption", { class: "visually-hidden" }, caption),
+    {},
+    el("caption", {}, caption),
     el("thead", {}, el("tr", {}, el("td", {}), ...columns.map((name) => el("th", { scope: "col" }, name)))),
     el("tbody", {}, ...rows),
   );
+  return el("div", { class: "visually-hidden" }, table);
 }
 
 // ------------------------------------------------- one-dimensional picture
@@ -150,9 +126,9 @@ function createPull() {
   let width = 0;
   let dragOffset: number | null = null;
 
-  const HEIGHT = 306;
-  const AXIS_Y = 216;
-  const LANE_Y = 262;
+  const HEIGHT = 340;
+  const AXIS_Y = 250;
+  const LANE_Y = 296;
   const TOP = 14;
 
   const beforeBell = svg("path", { class: "learn-update-bell is-before" });
@@ -180,9 +156,9 @@ function createPull() {
   const cell = () => el("td", { class: "num" });
   const cells = { sigma: cell(), fix: cell(), after: cell(), afterSigma: cell() };
   const table = valueTable("The one-dimensional update", ["Position", "Std dev"], [
-    legendRow("before", "Prediction", el("td", { class: "num" }, meters(0)), cells.sigma),
-    legendRow("fix", "GPS fix", cells.fix, el("td", { class: "num" }, meters(FIX_SIGMA_M))),
-    legendRow("after", "Estimate", cells.after, cells.afterSigma),
+    row("Prediction", el("td", { class: "num" }, meters(0)), cells.sigma),
+    row("GPS fix", cells.fix, el("td", { class: "num" }, meters(FIX_SIGMA_M))),
+    row("Estimate", cells.after, cells.afterSigma),
   ]);
 
   const slider = el("input", {
@@ -194,7 +170,6 @@ function createPull() {
     draw();
   });
   const sigmaText = el("output", { class: "num", for: "learn-update-sigma" });
-  const gainText = el("output", { class: "num learn-update-gain", for: "learn-update-sigma" });
 
   const toX = (m: number) => ((m + SPAN_M) / (2 * SPAN_M)) * width;
   const toM = (x: number) => (x / width) * 2 * SPAN_M - SPAN_M;
@@ -215,13 +190,11 @@ function createPull() {
 
   const draw = () => {
     const after = combine(sigma, fix);
-    const percent = `${Math.round(after.gain * 100)}%`;
     sigmaText.textContent = meters(sigma);
     cells.sigma.textContent = meters(sigma);
     cells.fix.textContent = meters(fix);
     cells.after.textContent = meters(after.mean);
     cells.afterSigma.textContent = meters(after.sigma);
-    gainText.textContent = fixed(after.gain);
     slider.setAttribute("aria-valuetext", `${meters(sigma)}, gain ${fixed(after.gain)}`);
     handle.setAttribute("aria-valuenow", fixed(fix, 1));
     handle.setAttribute("aria-valuetext", `${meters(fix, 1)} from the prediction, estimate moves to ${meters(after.mean)}`);
@@ -239,8 +212,8 @@ function createPull() {
     start.setAttribute("cx", String(x0));
     end.setAttribute("cx", String(x1));
     handle.setAttribute("transform", `translate(${xf} ${LANE_Y})`);
-    share.textContent = Math.abs(fix) < FIX_STEP_M / 2 ? "No gap to close" : `Moves ${percent} of the way`;
-    share.setAttribute("x", String(clamp((x0 + xf) / 2, 84, width - 84)));
+    share.textContent = `Gain ${fixed(after.gain)}`;
+    share.setAttribute("x", String(clamp((x0 + x1) / 2, 50, width - 50)));
   };
 
   const drawAxis = () => {
@@ -295,13 +268,20 @@ function createPull() {
   const node = el(
     "section",
     { class: "learn-update-pull", "aria-labelledby": "learn-update-pull-title" },
-    el("div", { class: "learn-update-head" }, el("h3", { id: "learn-update-pull-title" }, "In one dimension"), el("span", { class: "small muted" }, "Illustration. Drag the yellow handle.")),
+    el("div", { class: "learn-update-head" }, el("h3", { id: "learn-update-pull-title" }, "In one dimension"), el("span", { class: "small muted" }, "Illustration")),
     plot,
     el(
+      "ul",
+      { class: "learn-update-key" },
+      el("li", {}, swatch("before"), "Prediction"),
+      el("li", {}, swatch("after"), "Estimate"),
+      el("li", {}, swatch("fix"), "GPS fix"),
+    ),
+    el(
       "div",
-      { class: "learn-update-controls" },
-      el("div", { class: "field" }, el("div", { class: "learn-update-label" }, el("label", { for: "learn-update-sigma" }, "Prediction uncertainty"), sigmaText), slider),
-      el("div", { class: "learn-update-gainbox" }, el("span", {}, "Gain"), gainText),
+      { class: "field" },
+      el("div", { class: "learn-update-label" }, el("label", { for: "learn-update-sigma" }, "Prediction uncertainty"), sigmaText),
+      slider,
     ),
     table,
   );
@@ -379,28 +359,34 @@ function createRealUpdate() {
   let update: RealUpdate | null = null;
   let failed = false;
   let width = 0;
-  const HEIGHT = 306;
+  const HEIGHT = 340;
 
   const drawing = svg("svg", { height: HEIGHT, role: "img" });
   const plot = el("div", { class: "learn-update-plot learn-update-tarmac" }, drawing);
   const empty = el("p", { class: "learn-update-empty" });
   plot.append(empty);
-  const summary = el("p", { class: "learn-update-summary" });
+  const readout = (name: string) => {
+    const value = el("dd", { class: "num" });
+    return { value, row: el("div", {}, el("dt", {}, name), value) };
+  };
+  const gap = readout("Fix missed by");
+  const moved = readout("Estimate moved");
+  const summary = el("dl", { class: "learn-update-readouts" }, gap.row, moved.row);
   const makeCells = () => [0, 1, 2, 3].map(() => el("td", { class: "num" }));
   const rows = { before: makeCells(), fix: makeCells(), after: makeCells() };
   const table = valueTable("One real GPS update, in meters", ["x", "y", "Std x", "Std y"], [
-    legendRow("before", "Before", ...rows.before),
-    legendRow("fix", "GPS fix", ...rows.fix),
-    legendRow("after", "After", ...rows.after),
+    row("Before", ...rows.before),
+    row("GPS fix", ...rows.fix),
+    row("After", ...rows.after),
   ]);
 
   const tag = el("span", { class: "tag-live" }, "Live demo");
-  const note = el("p", { class: "small muted" }, "All values in meters. Outlines are nominal 95% ellipses. When an ellipse is slanted, the estimate can move off the dotted line.");
+  const note = el("p", { class: "learn-source small" });
 
   const node = el(
     "section",
     { class: "learn-update-real", "aria-labelledby": "learn-update-real-title" },
-    el("div", { class: "learn-update-head" }, el("h3", { id: "learn-update-real-title" }, "One real update"), tag),
+    el("div", { class: "learn-update-head" }, el("h3", { id: "learn-update-real-title" }, "One real update")),
     plot,
     summary,
     table,
@@ -409,7 +395,7 @@ function createRealUpdate() {
 
   const draw = () => {
     empty.hidden = update !== null;
-    for (const part of [tag, summary, table, note]) part.hidden = update === null;
+    for (const part of [summary, table, note]) part.hidden = update === null;
     empty.textContent = failed
       ? "The C++ filter did not finish, so there is no update to show."
       : result ? "This run has no clean GPS fix to show." : "Waiting for the C++ filter.";
@@ -489,10 +475,14 @@ function createRealUpdate() {
         const p = update?.[kind];
         [p?.x, p?.y, p?.sx, p?.sy].forEach((value, i) => (rows[kind][i]!.textContent = fixed(value)));
       }
-      summary.textContent = update
-        ? `The clean fix that moved the basic EKF furthest in this run, at ${(update.tUs / 1e6).toFixed(1)} s. ` +
-          `It was ${meters(update.gapM)} from the prediction, and the estimate moved ${meters(update.movedM)}.`
-        : "";
+      if (result && update) {
+        gap.value.textContent = meters(update.gapM);
+        moved.value.textContent = meters(update.movedM);
+        note.replaceChildren(
+          tag,
+          `Largest move by a clean fix, seed ${result.recording.spec.seed} at ${(update.tUs / 1e6).toFixed(1)} s. Nominal 95% ellipses.`,
+        );
+      }
       draw();
     },
     setFailed(value: boolean) {

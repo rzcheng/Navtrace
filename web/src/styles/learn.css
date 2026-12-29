@@ -9,18 +9,35 @@
   padding: 0 var(--gap-5);
 }
 .learn-band {
-  padding-block: clamp(48px, 7vw, 88px);
+  padding-block: clamp(40px, 4.6vw, 64px);
 }
 .learn-band:nth-of-type(even) {
   background: var(--paper-2);
 }
-.learn-prose {
+/* Words and numbers beside a drawing. */
+.learn-side {
   display: grid;
-  gap: var(--gap-4);
+  gap: var(--gap-3);
   align-content: start;
 }
-.learn-prose p {
-  max-width: 62ch;
+.learn-source {
+  max-width: none;
+  color: var(--ink-2);
+}
+.learn-source .tag-live {
+  margin-right: var(--gap-2);
+}
+.learn-drawer > summary {
+  width: fit-content;
+  padding-block: 11px;
+  color: var(--ink-2);
+  font-size: var(--step--1);
+  font-weight: 700;
+  line-height: 22px;
+  cursor: pointer;
+}
+.learn-drawer[open] > :not(summary) {
+  margin-bottom: var(--gap-3);
 }
 
 /* Math, set the same way in every section. */
@@ -64,7 +81,7 @@
 
 /* ----------------------------------------------------------- opening band */
 .learn-top {
-  padding-block: clamp(32px, 5vw, 56px) calc(var(--gap-6) + 14px);
+  padding-block: clamp(24px, 3vw, 40px) calc(var(--gap-6) + 14px);
   background: linear-gradient(var(--paint), var(--paint)) 0 calc(100% - 10px) / 100% 4px no-repeat var(--tarmac);
   color: var(--paint);
 }
@@ -72,19 +89,14 @@
 .learn-end :focus-visible {
   outline-color: var(--paint);
 }
-.learn-intro {
-  max-width: 62ch;
-  margin-top: var(--gap-4);
-  font-size: var(--step-1);
-}
 .learn-opening {
   --lane-h: 96px;
   /* Room at each end of the lanes for half of the slider's handle. */
-  --inset: 11px;
+  --inset: 14px;
   --at: 0.2;
   display: grid;
   gap: var(--gap-5);
-  margin: var(--gap-6) 0 0;
+  margin: var(--gap-5) 0 0;
 }
 .learn-road {
   position: relative;
@@ -200,7 +212,7 @@
 .learn-playhead {
   position: absolute;
   z-index: 1;
-  inset: 4px var(--inset) 9px;
+  inset: 4px var(--inset) 10px;
   pointer-events: none;
 }
 .learn-playhead span {
@@ -213,6 +225,10 @@
   opacity: 0.75;
 }
 
+/* Arrows on the handle say that it slides. */
+.learn-scrub {
+  --grip: url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%2317181a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 8l-4 4 4 4M15 8l4 4-4 4"/></svg>') center / 100% no-repeat var(--signal);
+}
 /* The handle's travel stops at 0.99 s, the last reading before one second. */
 .learn-scrub-row {
   position: relative;
@@ -237,21 +253,21 @@
   background: var(--on-tarmac-2);
 }
 .learn-scrub::-webkit-slider-thumb {
-  width: 22px;
-  height: 22px;
-  margin-top: -9px;
+  width: 28px;
+  height: 28px;
+  margin-top: -12px;
   border: 2px solid var(--ink);
   border-radius: 50%;
-  background: var(--signal);
+  background: var(--grip);
   appearance: none;
 }
 .learn-scrub::-moz-range-thumb {
   box-sizing: border-box;
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
   border: 2px solid var(--ink);
   border-radius: 50%;
-  background: var(--signal);
+  background: var(--grip);
 }
 
 /* The circuit */
@@ -332,8 +348,9 @@
 
 .learn-play-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--gap-4);
+  gap: var(--gap-3) var(--gap-4);
 }
 .learn-play {
   min-width: 92px;
@@ -344,15 +361,9 @@
   border-color: var(--on-tarmac-2);
   color: var(--on-tarmac-2);
 }
-.learn-caption {
-  display: grid;
-  gap: var(--gap-3) var(--gap-6);
-}
-.learn-caption p {
-  max-width: 62ch;
-}
 .learn-origin {
-  min-height: 3em;
+  flex-basis: 100%;
+  min-height: 24px;
   color: var(--on-tarmac-2);
 }
 .learn-origin .tag-live {
@@ -386,11 +397,6 @@
     align-self: start;
     padding-left: 90px;
   }
-  .learn-caption {
-    grid-column: 1 / -1;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    padding-top: var(--gap-3);
-  }
 }
 
 /* -------------------------------------------------------------- the state */
@@ -404,7 +410,7 @@
 .learn-draw {
   display: block;
   width: 100%;
-  max-width: 640px;
+  max-width: 740px;
   margin: 0 auto;
 }
 .learn-draw text {
@@ -422,6 +428,24 @@
 }
 .learn-draw .learn-draw-sub {
   font-size: 14px;
+}
+.learn-draw .learn-draw-plate {
+  fill: var(--ink);
+}
+.learn-draw .learn-draw-plate.is-none {
+  fill: var(--paper);
+  stroke: var(--ink-3);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+.learn-draw .learn-draw-sensor {
+  fill: var(--paper);
+  font-size: 17px;
+  font-weight: 700;
+  stroke: none;
+}
+.learn-draw .learn-draw-sensor.is-none {
+  fill: var(--ink-2);
 }
 .learn-draw path {
   fill: none;
@@ -477,12 +501,11 @@
 }
 
 .learn-state-table {
-  align-self: start;
-  font-size: var(--step-0);
+  font-size: var(--step--1);
   line-height: 1.4;
 }
 .learn-state-table :is(th, td) {
-  padding: 10px var(--gap-4) 10px 0;
+  padding: 7px var(--gap-2) 7px 0;
   text-align: left;
   vertical-align: baseline;
 }
@@ -499,80 +522,76 @@
 .learn-state-table tbody .learn-sym {
   font-weight: 600;
 }
-.learn-state-table tbody th .learn-sym {
-  font-size: var(--step-1);
-}
 @media (min-width: 1000px) {
   .learn-state {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-    grid-template-rows: auto 1fr;
-  }
-  .learn-draw-figure {
-    grid-column: 2;
-    grid-row: 1 / 3;
-    align-self: center;
+    grid-template-columns: 320px minmax(0, 1fr);
   }
 }
 
 /* --------------------------------------------------------- the explainers */
 /* Rough heights, so the page does not jump when a section arrives. */
 .learn-slot:not(.is-open) {
-  min-height: 1700px;
+  min-height: 1000px;
 }
 @media (min-width: 1000px) {
   .learn-slot:not(.is-open) {
-    min-height: 950px;
+    min-height: 640px;
   }
 }
 
 /* ----------------------------------------------------- limits and the end */
 .learn-limits {
   display: grid;
-  gap: var(--gap-5) var(--gap-6);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap-5) var(--gap-4);
+  margin: var(--gap-5) 0;
+  padding: 0;
+  list-style: none;
 }
-.learn-limits dl {
-  margin: 0;
-  border-top: 2px solid var(--ink);
+.learn-limits p {
+  color: var(--ink-2);
+  line-height: 1.4;
 }
-.learn-limits dl > div {
-  display: grid;
-  gap: var(--gap-1) var(--gap-5);
-  padding: var(--gap-4) 0;
-  border-bottom: 1px solid var(--line-strong);
+.learn-limit-draw {
+  display: block;
+  width: 150px;
+  max-width: 100%;
+  overflow: visible;
+  margin-bottom: var(--gap-2);
 }
-.learn-limits dt {
-  font-weight: 700;
+.learn-limit-draw :is(path, circle, ellipse) {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
-.learn-limits dd {
-  max-width: 62ch;
-  margin: 0;
+.learn-limit-draw .solid {
+  fill: var(--ink);
 }
-@media (min-width: 640px) {
-  .learn-limits dl > div {
-    grid-template-columns: 170px minmax(0, 1fr);
-  }
+.learn-limit-draw .dash {
+  stroke-dasharray: 5 5;
 }
-@media (min-width: 1000px) {
+.learn-limit-draw .a {
+  stroke: var(--bad);
+  stroke-width: 2.5;
+}
+.learn-limit-draw circle.a {
+  fill: var(--paper-2);
+}
+.learn-limit-draw .learn-bot :is(path, circle) {
+  stroke-width: 5;
+}
+@media (min-width: 900px) {
   .learn-limits {
-    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--gap-6) var(--gap-5);
   }
 }
 
 .learn-end {
-  padding-block: calc(var(--gap-6) + 14px) var(--gap-6);
+  padding-block: calc(var(--gap-5) + 14px) var(--gap-5);
   background: linear-gradient(var(--paint), var(--paint)) 0 10px / 100% 4px no-repeat var(--tarmac);
-  color: var(--paint);
-}
-.learn-end .learn-inner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--gap-5);
-}
-.learn-end .learn-prose {
-  flex: 1 1 320px;
-  gap: var(--gap-2);
 }
 .learn-end .btn {
   border-color: var(--signal);
@@ -586,15 +605,14 @@
   .learn-lane-head {
     gap: 0 6px;
   }
-  /* Too small for words here; the table below names each symbol. */
-  .learn-draw-name {
-    display: none;
-  }
   .learn-draw text {
-    font-size: 22px;
+    font-size: 21px;
+  }
+  .learn-draw .learn-draw-sensor {
+    font-size: 20px;
   }
   .learn-draw .learn-draw-symbol {
-    font-size: 30px;
+    font-size: 27px;
   }
   .learn-draw .learn-draw-sub {
     font-size: 20px;

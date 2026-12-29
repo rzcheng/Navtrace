@@ -9,7 +9,7 @@ import { el, svg } from "../ui/dom.ts";
 import { degrees, meters, seconds } from "../ui/format.ts";
 import { ignoreScrollTouch } from "../ui/touch-range.ts";
 import { dragSideways } from "./drag.ts";
-import { formula, sup, sym, symbolList } from "./equation.ts";
+import { drawer, formula, sup, sym, symbolList } from "./equation.ts";
 
 /*
  * A handmade drive for the real C++ filter: straight with GPS so it settles,
@@ -145,7 +145,7 @@ export function mountPredict(root: HTMLElement, app: App): Mounted {
   };
   const halfLength = readout("Ellipse half-length");
   const halfWidth = readout("Ellipse half-width");
-  const heading = readout("Heading, 1 standard deviation");
+  const heading = readout("Heading, 1 std dev");
 
   const key = (shape: SVGElement, words: string) =>
     el("li", {}, svg("svg", { viewBox: "0 0 28 16", width: 28, height: 16, "aria-hidden": "true" }, shape), words);
@@ -155,40 +155,9 @@ export function mountPredict(root: HTMLElement, app: App): Mounted {
     { class: "lpredict-layout" },
     el(
       "div",
-      { class: "lpredict-text" },
+      { class: "learn-side" },
       el("h2", { id: "lpredict-title" }, "Without GPS, uncertainty grows sideways"),
-      el(
-        "p",
-        {},
-        "Between GPS fixes the filter predicts: it moves its estimate along using speed and turn rate. Each prediction adds uncertainty to its covariance, the running record of how unsure it is. Wheel and gyro readings keep speed and turning in check, but without GPS the uncertainty in position keeps growing. Drawn on the ground, it is an ellipse.",
-      ),
-      el(
-        "p",
-        {},
-        "A heading error swings the whole path since the last fix, so a small angle becomes a large sideways miss farther on. The ellipse stretches across the line back to that fix. Distance stays well known, because the wheel measures speed.",
-      ),
-      el(
-        "div",
-        { class: "lpredict-equation" },
-        formula(sym("p", "x"), "\u2032 = ", sym("p", "x"), " + ", sym("h"), " ", sym("v"), " cos(", sym("yaw"), ")"),
-        formula(sym("p", "y"), "\u2032 = ", sym("p", "y"), " + ", sym("h"), " ", sym("v"), " sin(", sym("yaw"), ")"),
-        el(
-          "p",
-          {},
-          "Because of the sine and cosine, the filter treats each step as a straight-line approximation around its current estimate. That is the extended part, and it gets worse when the heading is far off. ",
-          sym("F"),
-          " is that approximation (the Jacobian).",
-        ),
-        formula(sym("P\u2032"), " = ", sym("FPF"), sup("T"), " + ", sym("Q", "h")),
-        symbolList([
-          [el("span", {}, sym("p", "x"), ", ", sym("p", "y")), "position"],
-          [el("span", {}, sym("v"), ", ", sym("yaw")), "speed and heading"],
-          [el("span", {}, sym("P"), ", ", sym("P\u2032")), "covariance before and after one step"],
-          [sym("F"), "how the step carries old errors forward, heading into position included"],
-          [sym("Q", "h"), el("span", {}, "new doubt about speed, turn rate and gyro bias over one step")],
-          [sym("h"), "length of the step in seconds"],
-        ]),
-      ),
+      el("p", {}, "A small heading error becomes a large sideways miss farther on. The wheel keeps distance in check."),
     ),
     el(
       "figure",
@@ -207,22 +176,34 @@ export function mountPredict(root: HTMLElement, app: App): Mounted {
         ),
       ),
       el("div", { class: "lpredict-frame" }, stage, status),
-      el("dl", { class: "lpredict-readouts" }, halfLength.row, halfWidth.row, heading.row),
       el(
         "ul",
         { class: "lpredict-key" },
-        key(svg("ellipse", { class: "lpredict-now", cx: 14, cy: 8, rx: 12, ry: 6 }), "95% ellipse now"),
-        key(svg("ellipse", { class: "lpredict-earlier", cx: 14, cy: 8, rx: 12, ry: 6 }), `Every ${GHOST_EVERY_S} s before`),
-        key(
-          svg("rect", { class: "lpredict-swung", x: 5, y: 3, width: 18, height: 10, rx: 2 }),
-          `Likely spot if the heading is off by ${HEADING_SDS} standard deviations`,
-        ),
+        key(svg("ellipse", { class: "lpredict-now", cx: 14, cy: 8, rx: 12, ry: 6 }), "95% ellipse, the filter\u2019s own claim"),
+        key(svg("rect", { class: "lpredict-swung", x: 5, y: 3, width: 18, height: 10, rx: 2 }), `Heading off by ${HEADING_SDS} std devs`),
       ),
       el(
         "figcaption",
-        { class: "small muted" },
+        { class: "learn-source small" },
         el("span", { class: "tag-live" }, "Live demo"),
-        ` Covariance from the basic EKF, the C++ filter running in this browser. This page feeds it noise-free readings at ${SPEED_MPS} m/s: ${GPS_S} s straight with GPS, then none, turning at 0 or ${TURN_RADPS} rad/s. Ellipse sizes run from the center to the edge, so they compare directly with a position error. The 95% is the filter\u2019s own claim, not measured coverage.`,
+        `Basic EKF on noise-free readings at ${SPEED_MPS} m/s`,
+      ),
+    ),
+    el(
+      "div",
+      { class: "lpredict-side" },
+      el("dl", { class: "lpredict-readouts" }, halfLength.row, halfWidth.row, heading.row),
+      drawer(
+        "Equations",
+        formula(sym("p", "x"), "\u2032 = ", sym("p", "x"), " + ", sym("h"), " ", sym("v"), " cos(", sym("yaw"), ")"),
+        formula(sym("p", "y"), "\u2032 = ", sym("p", "y"), " + ", sym("h"), " ", sym("v"), " sin(", sym("yaw"), ")"),
+        formula(sym("P\u2032"), " = ", sym("FPF"), sup("T"), " + ", sym("Q", "h")),
+        symbolList([
+          [sym("h"), "step length in seconds"],
+          [el("span", {}, sym("P"), ", ", sym("P\u2032")), "covariance before and after"],
+          [sym("F"), "the step as a straight-line approximation (Jacobian); worse when heading is far off"],
+          [sym("Q", "h"), "new doubt about speed, turn rate and bias"],
+        ]),
       ),
     ),
   );
@@ -321,6 +302,11 @@ export function mountPredict(root: HTMLElement, app: App): Mounted {
       label: svg("text", { class: "lpredict-label" }),
     }));
     const marker = robot("lpredict-robot");
+    // Chevrons fore and aft: the robot can be dragged along its path.
+    const nose = Math.max(15, 0.95 * scale) / 2 + 6;
+    marker.append(
+      ...[1, -1].map((way) => svg("path", { class: "lpredict-grip", d: `M${way * nose} -5l${way * 5} 5l${-way * 5} 5` })),
+    );
     stage.replaceChildren(
       svg("path", { class: "lpredict-ahead", d: line(samples.filter((_, i) => i % 20 === 0)) }),
       ...ghosts.map((g) => g.node),

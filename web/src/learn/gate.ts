@@ -9,7 +9,7 @@ import { withPreset } from "../core/scenario.ts";
 import { buildRecording } from "../sim/recording.ts";
 import { el, svg } from "../ui/dom.ts";
 import { fixed, meters, seconds } from "../ui/format.ts";
-import { formula, sup, sym, symbolList } from "./equation.ts";
+import { drawer, formula, sup, sym, symbolList } from "./equation.ts";
 
 const PRESET = "dropout_offset";
 /** Evaluated in the M2 study, so this replay only reproduces it. */
@@ -99,21 +99,8 @@ export function mountGate(root: HTMLElement, app: App): Mounted {
     el("h2", { id: "learn-gate-title" }, "The gate sees disagreement, not who is wrong"),
     el(
       "p",
-      { class: "learn-gate-intro" },
-      "The gated EKF scores the surprise of each GPS fix: how far it lands from the predicted position, compared " +
-        "with how far the filter expected to miss. A fix whose score, called NIS, is above a fixed limit is rejected.",
-    ),
-    el(
-      "p",
-      { class: "learn-gate-intro" },
-      "The limit is 9.21. If the filter\u2019s model and uncertainty were right, 99 in 100 good fixes would score below " +
-        "it (chi-square, 2 degrees of freedom). That is a design value, not a measured rate.",
-    ),
-    el(
-      "p",
-      { class: "learn-gate-intro" },
-      "Switch moments with the fix 6 m out: this miss passes while the filter is unsure and fails once it is " +
-        "confident. Then drag it.",
+      {},
+      "It rejects a fix that lands farther from the prediction than the filter expects. Here it accepted a bad fix and rejected a good one.",
     ),
     body,
   );
@@ -196,7 +183,8 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
       "aria-valuemin": 0,
       "aria-valuemax": Math.ceil(Math.hypot(FIELD_M.width, FIELD_M.height)),
     },
-    svg("circle", { class: "learn-gate-hit", r: 26 }),
+    svg("circle", { class: "learn-gate-hit", r: 30 }),
+    svg("path", { class: "learn-gate-grip", d: "M-5 -24L0 -29L5 -24M-5 24L0 29L5 24M-24 -5L-29 0L-24 5M24 -5L29 0L24 5" }),
     svg("circle", { class: "learn-gate-focus", r: 19 }),
     svg("circle", { class: "learn-gate-disc", r: 11 }),
     svg("path", { class: "learn-gate-cross", d: "M-8 -8L8 8M8 -8L-8 8" }),
@@ -239,7 +227,6 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
   const live = el("span", { class: "tag-live" }, "Live demo");
   const nisValue = el("output", { class: "learn-gate-nis num" });
   const verdict = el("strong", { class: "learn-gate-verdict" });
-  const reason = el("p", { class: "learn-gate-reason" });
   const marker = el("span", { class: "learn-gate-marker" });
   const limit = moment.limit;
   const ticks = [0.1, 1, 10, 100, 1000].map((v) =>
@@ -262,9 +249,8 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
     { class: "learn-gate-readout" },
     origin,
     el("div", { class: "learn-gate-score" }, el("span", { class: "learn-gate-name" }, "NIS"), nisValue, verdict),
-    reason,
     gauge,
-    equation(),
+    whatHappened(moments),
   );
   /** Read out after a button press. Dragging is announced by the handle. */
   const announce = el("p", { class: "visually-hidden", role: "status" });
@@ -308,7 +294,7 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
 
   function place(p: Point): void {
     // Keep the mark and its focus ring inside the field.
-    const inset = 22 / perMeter;
+    const inset = 32 / perMeter;
     const halfX = size.width / (2 * perMeter) - inset;
     const halfY = size.height / (2 * perMeter) - inset;
     mode = "moved";
@@ -398,8 +384,10 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
 
     put(handle, fix);
     handle.classList.toggle("is-rejected", rejected);
-    const below = at.y + 60 < size.height;
-    put(fixLabel, fix, 0, below ? (mode === "real" ? 52 : 32) : -22);
+    // Around a recorded fix the truth mark takes the place of the arrows.
+    handle.classList.toggle("is-real", mode === "real");
+    const below = at.y + 64 < size.height;
+    put(fixLabel, fix, 0, below ? (mode === "real" ? 52 : 46) : -36);
     fixLabel.setAttribute("text-anchor", at.x < 50 ? "start" : at.x > size.width - 50 ? "end" : "middle");
     handle.setAttribute("aria-valuenow", distance.toFixed(1));
     handle.setAttribute("aria-valuetext", summary());
@@ -423,12 +411,8 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
     verdict.classList.toggle("is-rejected", rejected);
     if (origin.dataset.real !== String(real)) {
       origin.dataset.real = String(real);
-      origin.replaceChildren(real ? live : "Illustration, worked out by this page");
+      origin.replaceChildren(real ? live : "Illustration");
     }
-    const [ignore, use] = real ? ["ignored", "used"] : ["would ignore", "would use"];
-    reason.textContent = rejected
-      ? `Over the limit, so the filter ${ignore} this fix.`
-      : `Within the limit, so the filter ${use} this fix.`;
     marker.style.left = `${along(nis)}%`;
     momentButtons.forEach((b, i) => b.setAttribute("aria-pressed", String(moments[i] === moment)));
     testButton.setAttribute("aria-pressed", String(mode === "test"));
@@ -523,13 +507,13 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
       controls,
       el("div", { class: "learn-gate-figure" }, stage, readout),
       announce,
-      whatHappened(moments),
       el(
         "p",
-        { class: "learn-gate-source small muted" },
-        `The gates, the limit and the real fixes come from the C++ filter, just run here on M2 seed ${SEED}, ` +
-          "a reproduction of a studied recording. Only the NIS of the test fix, or of a fix you place, is worked out by this page.",
+        { class: "learn-source small" },
+        el("span", { class: "tag-live" }, "Live demo"),
+        `Gated EKF, a reproduction of M2 seed ${SEED}. Only the test fix is scored by this page.`,
       ),
+      drawer("Equations", equation(limit)),
     ],
     destroy() {
       cancelAnimationFrame(frame);
@@ -542,13 +526,13 @@ function choice(id: string, label: string, buttons: HTMLButtonElement[]): HTMLEl
   return el(
     "div",
     { class: "learn-gate-choice", role: "group", "aria-labelledby": id },
-    el("span", { id, class: "learn-gate-choice-label" }, label),
+    el("span", { id, class: "visually-hidden" }, label),
     el("div", { class: "learn-gate-buttons" }, ...buttons),
   );
 }
 
 /** The gate equation from docs/model.md, with each symbol in words. */
-function equation(): HTMLElement {
+function equation(limit: number): HTMLElement {
   return el(
     "div",
     { class: "learn-gate-equation" },
@@ -556,6 +540,10 @@ function equation(): HTMLElement {
     symbolList([
       [sym("r"), "GPS fix minus predicted position"],
       [sym("S"), el("span", {}, "how far ", sym("r"), " should spread: filter uncertainty plus GPS noise")],
+      [
+        el("span", {}, fixed(limit)),
+        "passes 99 in 100 good fixes if the model is right (chi-square, 2 degrees of freedom). A design value, not a measured rate.",
+      ],
     ]),
   );
 }
@@ -571,51 +559,37 @@ function whatHappened(moments: Moment[]): HTMLElement {
       ...moments.map((m) => el("td", { class: "num" }, value(m))),
     );
   return el(
-    "div",
+    "table",
     { class: "learn-gate-outcome" },
+    el("caption", { class: "visually-hidden" }, "The two real fixes, compared with the simulator's truth"),
     el(
-      "p",
-      { class: "learn-gate-punchline" },
-      "Here the gate accepted the bad fix and rejected the good one. It cannot tell a bad fix from a bad estimate.",
-    ),
-    el(
-      "table",
+      "thead",
       {},
       el(
-        "caption",
-        { class: "learn-gate-caption" },
-        el("span", { class: "tag-live" }, "Live demo"),
-        " The two real fixes, compared with the simulator's truth",
-      ),
-      el(
-        "thead",
+        "tr",
         {},
-        el(
-          "tr",
-          {},
-          el("th", { scope: "col" }, "Real fix at"),
-          ...moments.map((m) => el("th", { scope: "col", class: "num" }, seconds(m.timeS))),
-        ),
+        el("th", { scope: "col" }, "Real fix"),
+        ...moments.map((m) => el("th", { scope: "col", class: "num" }, seconds(m.timeS))),
       ),
+    ),
+    el(
+      "tbody",
+      {},
+      row("Fix error", (m) => meters(apart(m.realFix, m.truth))),
+      row("Prediction error", (m) => meters(apart(origin, m.truth))),
+      row("NIS", (m) => nisText(m.nis, m.limit)),
       el(
-        "tbody",
+        "tr",
         {},
-        row("GPS fix error", (m) => meters(apart(m.realFix, m.truth))),
-        row("Prediction error", (m) => meters(apart(origin, m.truth))),
-        row("NIS", (m) => nisText(m.nis, m.limit)),
-        el(
-          "tr",
-          {},
-          el("th", { scope: "row" }, "Gate"),
-          ...moments.map((m) =>
+        el("th", { scope: "row" }, "Gate"),
+        ...moments.map((m) =>
+          el(
+            "td",
+            {},
             el(
-              "td",
-              {},
-              el(
-                "strong",
-                { class: `learn-gate-verdict${m.accepted ? "" : " is-rejected"}` },
-                m.accepted ? "Accepted" : "Rejected",
-              ),
+              "strong",
+              { class: `learn-gate-verdict${m.accepted ? "" : " is-rejected"}` },
+              m.accepted ? "Accepted" : "Rejected",
             ),
           ),
         ),

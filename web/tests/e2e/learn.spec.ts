@@ -9,6 +9,12 @@ test("every explainer loads and says where its numbers come from", async ({ lab,
   for (const article of await articles.all()) {
     await expect(article.getByRole("heading", { level: 2 })).toBeVisible();
     await expect(article.getByText("Live demo", { exact: true }).first()).toBeVisible();
+    // The equations wait in one closed drawer.
+    const drawer = article.getByRole("group").filter({ has: page.getByText("Equations", { exact: true }) });
+    await expect(drawer).toHaveCount(1);
+    await expect(drawer).not.toHaveAttribute("open");
+    await article.getByText("Equations", { exact: true }).click();
+    await expect(drawer).toHaveAttribute("open");
   }
   await expect(page.getByRole("main").getByRole("alert").filter({ visible: true })).toHaveCount(0);
 });
