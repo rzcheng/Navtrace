@@ -1,0 +1,564 @@
+/* "How it works": one long page of full-width bands, starting on the track. */
+.learn {
+  font-size: 1rem;
+  line-height: 1.55;
+}
+.learn-inner {
+  max-width: calc(1240px + 2 * var(--gap-5));
+  margin: 0 auto;
+  padding: 0 var(--gap-5);
+}
+.learn-band {
+  padding-block: clamp(48px, 7vw, 88px);
+}
+.learn-band:nth-of-type(even) {
+  background: var(--paper-2);
+}
+.learn-prose {
+  display: grid;
+  gap: var(--gap-4);
+  align-content: start;
+}
+.learn-prose p {
+  max-width: 62ch;
+}
+
+/* ----------------------------------------------------------- opening band */
+.learn-top {
+  padding-block: clamp(32px, 5vw, 56px) calc(var(--gap-6) + 14px);
+  background: linear-gradient(var(--paint), var(--paint)) 0 calc(100% - 10px) / 100% 4px no-repeat var(--tarmac);
+  color: var(--paint);
+}
+.learn-top :focus-visible,
+.learn-end :focus-visible {
+  outline-color: var(--paint);
+}
+.learn-intro {
+  max-width: 62ch;
+  margin-top: var(--gap-4);
+  font-size: var(--step-1);
+}
+.learn-opening {
+  --lane-h: 96px;
+  /* Room at each end of the lanes for half of the slider's handle. */
+  --inset: 11px;
+  --at: 0.2;
+  display: grid;
+  gap: var(--gap-5);
+  margin: var(--gap-6) 0 0;
+}
+.learn-road {
+  position: relative;
+}
+.learn-lanes {
+  border-block: 4px solid var(--paint);
+}
+.learn-lane {
+  position: relative;
+  height: var(--lane-h);
+  padding: 9px var(--inset) 0;
+}
+/* Broken white line between lanes. */
+.learn-lanes .learn-lane + .learn-lane::before {
+  content: "";
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--paint) 0 22px, transparent 22px 44px);
+  opacity: 0.55;
+}
+.learn-lane-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0 var(--gap-2);
+  max-width: none;
+  font-size: var(--step--1);
+  line-height: 20px;
+  white-space: nowrap;
+}
+.learn-lane-head strong {
+  font-size: var(--step-0);
+}
+/* The playhead passes behind the words. */
+.learn-lane-head > *,
+.learn-axis span {
+  position: relative;
+  z-index: 2;
+  background: var(--tarmac);
+}
+.learn-lane-what {
+  color: var(--on-tarmac-2);
+}
+.learn-lane-value {
+  margin-left: auto;
+}
+.learn-lane-plot {
+  display: block;
+  width: 100%;
+  height: calc(var(--lane-h) - 38px);
+  margin-top: 4px;
+  overflow: visible;
+}
+.learn-lane-plot path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.learn-mark {
+  stroke: var(--paint);
+  stroke-width: 2;
+}
+.learn-lane-wheel .learn-mark {
+  stroke-width: 4;
+}
+.learn-lane-gps .learn-mark {
+  stroke-width: 7;
+}
+.learn-lane .learn-mark-coming {
+  opacity: 0.32;
+}
+.learn-lane .learn-mark-now {
+  stroke: var(--signal);
+}
+.learn-lane-gyro .learn-mark-now {
+  stroke-width: 4;
+}
+.learn-lane-wheel .learn-mark-now {
+  stroke-width: 6;
+}
+.learn-lane-gps .learn-mark-now {
+  stroke-width: 9;
+}
+.learn-lane-out {
+  padding-top: 0;
+}
+.learn-lane-out .learn-lane-plot {
+  border-bottom: 1px solid var(--on-tarmac-2);
+}
+.learn-lane-plot .learn-std-area {
+  fill: var(--ekf-stage);
+  fill-opacity: 0.3;
+}
+.learn-std-line {
+  stroke: var(--ekf-stage);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+.learn-axis {
+  position: relative;
+  height: 20px;
+  margin: 6px var(--inset) 0;
+  color: var(--on-tarmac-2);
+}
+.learn-axis span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.learn-axis span:last-child {
+  transform: translateX(calc(-100% + var(--inset)));
+}
+.learn-playhead {
+  position: absolute;
+  z-index: 1;
+  inset: 4px var(--inset) 9px;
+  pointer-events: none;
+}
+.learn-playhead span {
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--at) * 100%);
+  width: 2px;
+  margin-left: -1px;
+  background: var(--signal);
+  opacity: 0.75;
+}
+
+/* The handle's travel stops at 0.99 s, the last reading before one second. */
+.learn-scrub-row {
+  position: relative;
+  z-index: 2;
+}
+.learn .learn-scrub {
+  display: block;
+  width: calc((100% - 2 * var(--inset)) * 0.99 + 2 * var(--inset));
+  height: var(--target);
+  margin: 0;
+  background: none;
+  appearance: none;
+}
+.learn-scrub::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--on-tarmac-2);
+}
+.learn-scrub::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--on-tarmac-2);
+}
+.learn-scrub::-webkit-slider-thumb {
+  width: 22px;
+  height: 22px;
+  margin-top: -9px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--signal);
+  appearance: none;
+}
+.learn-scrub::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--signal);
+}
+
+/* The circuit */
+.learn-loop {
+  position: relative;
+  /* The circuit sits right of center in its drawing; this centers it. */
+  --loop-w: min(122%, 460px);
+  width: var(--loop-w);
+  margin-left: calc(50% - 0.576 * var(--loop-w));
+}
+.learn-loop-road {
+  display: block;
+  width: 100%;
+}
+.learn-paint {
+  fill: none;
+  stroke: var(--paint);
+  stroke-width: 4;
+}
+.learn-paint-dash {
+  stroke-width: 2;
+  stroke-dasharray: 22 22;
+  stroke-opacity: 0.55;
+}
+.learn-paint-give {
+  stroke-dasharray: 9 7;
+}
+.learn-road-word {
+  fill: var(--paint);
+  font: 800 27px / 1 var(--font);
+}
+.learn-road-arrow {
+  fill: var(--paint);
+}
+.learn-loop-feed {
+  display: none;
+}
+.learn-now {
+  position: absolute;
+  /* The infield of the circuit, in shares of its 460 by 296 drawing. */
+  inset: 27% 17.5% 27% 32.5%;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 5px;
+  font-size: var(--step--1);
+  line-height: 1.25;
+  text-align: center;
+}
+.learn-clock {
+  font-size: var(--step-2);
+  font-weight: 700;
+  line-height: 1;
+}
+.learn-now ul {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Small sign plates: white while that sensor's reading is being used. */
+.learn-now li {
+  padding: 2px 6px 1px;
+  border: 1.5px dashed var(--on-tarmac-2);
+  border-radius: 3px;
+  color: var(--on-tarmac-2);
+  font-weight: 700;
+}
+.learn-now li[data-on] {
+  border: 1.5px solid var(--paint);
+  background: var(--paint);
+  color: var(--ink);
+}
+[data-empty] :is(.learn-now ul, .learn-clock, .learn-playhead) {
+  visibility: hidden;
+}
+
+.learn-play-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-4);
+}
+.learn-play {
+  min-width: 92px;
+  border-color: var(--signal);
+}
+.learn-play:disabled {
+  background: var(--tarmac-deep);
+  border-color: var(--on-tarmac-2);
+  color: var(--on-tarmac-2);
+}
+.learn-caption {
+  display: grid;
+  gap: var(--gap-3) var(--gap-6);
+}
+.learn-caption p {
+  max-width: 62ch;
+}
+.learn-origin {
+  min-height: 3em;
+  color: var(--on-tarmac-2);
+}
+.learn-origin .tag-live {
+  margin-right: var(--gap-2);
+}
+
+@media (min-width: 1000px) {
+  .learn-opening {
+    grid-template-columns: minmax(0, 1fr) 460px;
+    column-gap: 0;
+  }
+  .learn-road {
+    grid-row: 1 / 3;
+  }
+  /* The road and the circuit share the same height, so the lanes meet it. */
+  .learn-loop {
+    width: 460px;
+    margin-left: 0;
+    align-self: start;
+  }
+  .learn-loop-road {
+    overflow: visible;
+  }
+  .learn-loop-feed {
+    display: inline;
+  }
+  .learn-loop-closed {
+    display: none;
+  }
+  .learn-play-row {
+    align-self: start;
+    padding-left: 90px;
+  }
+  .learn-caption {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding-top: var(--gap-3);
+  }
+}
+
+/* -------------------------------------------------------------- the state */
+.learn-state {
+  display: grid;
+  gap: var(--gap-5) var(--gap-6);
+}
+.learn-draw-figure {
+  margin: 0;
+}
+.learn-draw {
+  display: block;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+}
+.learn-draw text {
+  fill: var(--ink-2);
+  font: 500 17px / 1 var(--font);
+  stroke: var(--paper);
+  stroke-width: 5;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+.learn-draw .learn-draw-symbol,
+.learn-draw .learn-draw-sub {
+  fill: var(--ink);
+  font: 700 21px / 1 var(--mono);
+}
+.learn-draw .learn-draw-sub {
+  font-size: 14px;
+}
+.learn-draw path {
+  fill: none;
+  stroke: var(--ink);
+}
+.learn-draw marker path {
+  fill: var(--ink);
+  stroke: none;
+}
+.learn-draw .learn-draw-axis {
+  stroke-width: 2;
+}
+.learn-draw .learn-draw-tick {
+  stroke-width: 3;
+}
+.learn-draw .learn-draw-drop {
+  stroke: var(--line-strong);
+  stroke-width: 2;
+  stroke-dasharray: 5 6;
+}
+.learn-draw .learn-draw-arc,
+.learn-draw .learn-draw-lead {
+  stroke-width: 2;
+}
+.learn-draw .learn-draw-move {
+  stroke-width: 4;
+}
+.learn-draw-center {
+  fill: var(--ink);
+  stroke: var(--paper);
+  stroke-width: 2;
+}
+.learn-bot .learn-bot-shell {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+.learn-bot .learn-bot-dark {
+  fill: var(--ink);
+}
+.learn-bot .learn-bot-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+.learn-loop .learn-bot-dark {
+  fill: var(--tarmac-deep);
+  stroke: var(--paint);
+  stroke-width: 2;
+}
+.learn-loop .learn-bot-shell {
+  stroke: none;
+}
+
+.learn-state-table {
+  align-self: start;
+  font-size: var(--step-0);
+  line-height: 1.4;
+}
+.learn-state-table :is(th, td) {
+  padding: 10px var(--gap-4) 10px 0;
+  text-align: left;
+  vertical-align: baseline;
+}
+.learn-state-table :is(th, td):last-child {
+  padding-right: 0;
+}
+.learn-state-table thead th {
+  border-color: var(--ink);
+  font-size: var(--step--1);
+}
+.learn-state-table tbody th {
+  white-space: nowrap;
+}
+.learn-symbol {
+  font: 700 var(--step-1) / 1 var(--mono);
+}
+.learn-symbol sub {
+  font-size: 0.72em;
+  line-height: 0;
+}
+@media (min-width: 1000px) {
+  .learn-state {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-rows: auto 1fr;
+  }
+  .learn-draw-figure {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+}
+
+/* --------------------------------------------------------- the explainers */
+/* Rough heights, so the page does not jump when a section arrives. */
+.learn-slot:not(.is-open) {
+  min-height: 1700px;
+}
+@media (min-width: 1000px) {
+  .learn-slot:not(.is-open) {
+    min-height: 950px;
+  }
+}
+
+/* ----------------------------------------------------- limits and the end */
+.learn-limits {
+  display: grid;
+  gap: var(--gap-5) var(--gap-6);
+}
+.learn-limits dl {
+  margin: 0;
+  border-top: 2px solid var(--ink);
+}
+.learn-limits dl > div {
+  display: grid;
+  gap: var(--gap-1) var(--gap-5);
+  padding: var(--gap-4) 0;
+  border-bottom: 1px solid var(--line-strong);
+}
+.learn-limits dt {
+  font-weight: 700;
+}
+.learn-limits dd {
+  max-width: 62ch;
+  margin: 0;
+}
+@media (min-width: 640px) {
+  .learn-limits dl > div {
+    grid-template-columns: 170px minmax(0, 1fr);
+  }
+}
+@media (min-width: 1000px) {
+  .learn-limits {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  }
+}
+
+.learn-end {
+  padding-block: calc(var(--gap-6) + 14px) var(--gap-6);
+  background: linear-gradient(var(--paint), var(--paint)) 0 10px / 100% 4px no-repeat var(--tarmac);
+  color: var(--paint);
+}
+.learn-end .learn-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-5);
+}
+.learn-end .learn-prose {
+  flex: 1 1 320px;
+  gap: var(--gap-2);
+}
+.learn-end .btn {
+  border-color: var(--signal);
+  text-decoration: none;
+}
+
+@media (max-width: 759px) {
+  .learn-inner {
+    padding-inline: var(--gap-4);
+  }
+  .learn-lane-head {
+    gap: 0 6px;
+  }
+  /* Too small for words here; the table below names each symbol. */
+  .learn-draw-name {
+    display: none;
+  }
+  .learn-draw text {
+    font-size: 22px;
+  }
+  .learn-draw .learn-draw-symbol {
+    font-size: 30px;
+  }
+  .learn-draw .learn-draw-sub {
+    font-size: 20px;
+  }
+}
