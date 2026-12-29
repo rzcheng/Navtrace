@@ -3,11 +3,51 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#ffffff" />
     <title>NavTrace Lab</title>
     <meta name="description" content="Drive a simulated ground robot, break its GPS, and watch the NavTrace C++ Kalman filter respond in the browser." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
   <body>
-    <div id="app"></div>
+    <!-- The header and the loading state are plain HTML, so they paint before any script runs. -->
+    <div id="app" class="shell">
+      <a class="shell-skip" href="#main">Skip to content</a>
+      <header class="shell-header">
+        <div class="shell-top">
+          <a class="shell-brand" href="#lab">
+            <svg class="shell-mark" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
+              <rect class="shell-mark-ground" width="32" height="32" rx="6" />
+              <path class="shell-mark-lane" d="M6 33C6 27 7 23.5 10 20" />
+              <ellipse class="shell-mark-ellipse" cx="19" cy="13" rx="10.5" ry="6.5" transform="rotate(-35 19 13)" />
+              <circle class="shell-mark-dot" cx="19" cy="13" r="2.75" />
+            </svg>
+            <span>NavTrace Lab</span>
+          </a>
+          <a class="shell-source" href="https://github.com/rzcheng/Navtrace" target="_blank" rel="noopener">
+            GitHub<span class="visually-hidden"> (opens in a new tab)</span>
+          </a>
+        </div>
+        <nav class="shell-nav" aria-label="Main">
+          <a href="#lab">Lab</a>
+          <a href="#compare">Compare</a>
+          <a href="#tour">Guided tour</a>
+          <a href="#learn">How it works</a>
+          <a href="#evidence">Evidence</a>
+        </nav>
+      </header>
+      <div class="shell-notices"></div>
+      <div class="shell-body" data-covered>
+        <main id="main" class="shell-main" tabindex="-1"></main>
+        <div class="shell-cover">
+          <div class="shell-loading" role="status">
+            <div class="shell-road" aria-hidden="true"></div>
+            <p class="shell-loading-title">Starting the C++ filter</p>
+            <p class="muted">Your browser is loading the compiled estimator and running the first demo recording.</p>
+          </div>
+          <noscript><p>NavTrace Lab runs the estimator in your browser, so it needs JavaScript turned on.</p></noscript>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

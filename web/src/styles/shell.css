@@ -1,0 +1,321 @@
+/* Page frame: header, navigation, notices, loading and error states. */
+:root {
+  /* Height that stays pinned to the top, for sticky or anchored content. */
+  --shell-h: 56px;
+}
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.shell-skip {
+  position: absolute;
+  z-index: 30;
+  top: 6px;
+  left: 6px;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  padding: 0 var(--gap-4);
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+}
+.shell-skip:not(:focus) {
+  transform: translateY(-200%);
+}
+
+.shell-header {
+  position: sticky;
+  z-index: 20;
+  top: 0;
+  flex: none;
+  display: grid;
+  grid-template: "brand nav source" 56px / auto 1fr auto;
+  column-gap: var(--gap-6);
+  padding: 0 var(--gap-5);
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+/* On wide screens the brand and source link sit either side of the nav. */
+.shell-top {
+  display: contents;
+}
+.shell-header a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.shell-brand {
+  grid-area: brand;
+  gap: 10px;
+  font-size: 1.1875rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+/* Overpass sits high on its line; this centres it on the mark. */
+.shell-brand span {
+  padding-top: 2px;
+}
+.shell-mark {
+  flex: none;
+}
+.shell-mark-ground {
+  fill: var(--tarmac-deep);
+}
+.shell-mark-lane,
+.shell-mark-ellipse {
+  fill: none;
+}
+.shell-mark-lane {
+  stroke: var(--paint);
+  stroke-width: 3.5;
+  stroke-dasharray: 6 3;
+}
+.shell-mark-dot {
+  fill: var(--paint);
+}
+.shell-mark-ellipse {
+  stroke: var(--signal);
+  stroke-width: 2.5;
+}
+
+.shell-nav {
+  grid-area: nav;
+  display: flex;
+  gap: var(--gap-5);
+}
+.shell-nav a {
+  position: relative;
+  padding: 2px 2px 0;
+  color: var(--ink-2);
+  font-weight: 700;
+}
+.shell-nav a::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  background: var(--ink);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 160ms ease-out;
+}
+.shell-nav a:hover,
+.shell-nav a[aria-current] {
+  color: var(--ink);
+}
+.shell-nav a[aria-current]::after {
+  transform: none;
+}
+.shell-nav a:focus-visible,
+.shell-source:focus-visible,
+.shell-brand:focus-visible {
+  outline-offset: -3px;
+}
+.shell-source {
+  grid-area: source;
+  padding: 2px 2px 0;
+  font-weight: 700;
+}
+.shell-header .shell-source {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+}
+.shell-header .shell-source:hover {
+  text-decoration-color: currentColor;
+}
+
+/* Focus moves to headings on navigation; they are not controls. */
+.shell-main:focus,
+.shell-main :is(h1, h2)[tabindex="-1"]:focus {
+  outline: none;
+}
+
+.shell-body {
+  position: relative;
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.shell-main,
+.shell-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.shell-body[data-covered] .shell-main {
+  /* Mounted and measured, but not seen, focused or read out yet. */
+  visibility: hidden;
+  max-height: calc(100dvh - var(--shell-h));
+  overflow: hidden;
+}
+
+.shell-cover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--gap-4);
+  padding: var(--gap-5) var(--gap-4);
+  overflow: auto;
+}
+.shell-body:not([data-covered]) .shell-cover {
+  display: none;
+}
+.shell-loading {
+  display: grid;
+  justify-items: center;
+  gap: var(--gap-2);
+  text-align: center;
+}
+.shell-loading .muted {
+  max-width: 42ch;
+}
+.shell-loading-title {
+  font-size: var(--step-2);
+  font-weight: 800;
+}
+.shell-road {
+  width: min(320px, 76vw);
+  height: 48px;
+  margin-bottom: var(--gap-3);
+  border-radius: 3px;
+  background:
+    repeating-linear-gradient(90deg, var(--paint) 0 28px, transparent 28px 48px) 0 50% / 336px 4px repeat-x,
+    var(--tarmac);
+  animation: shell-drive 0.9s linear infinite;
+}
+@keyframes shell-drive {
+  to {
+    background-position: -48px 50%, 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell-road {
+    animation: none;
+  }
+}
+
+.shell-message {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: var(--gap-4);
+  width: min(100%, 620px);
+  margin: 0 auto;
+}
+.shell-main > .shell-message {
+  padding: var(--gap-6) var(--gap-4);
+}
+.shell-message h1 {
+  font-size: var(--step-3);
+}
+.shell-reason {
+  width: 100%;
+  max-height: 30vh;
+  margin: 0;
+  padding: var(--gap-3) var(--gap-4);
+  overflow: auto;
+  border-radius: var(--radius);
+  background: var(--paper-2);
+  font: 500 var(--step--1) / 1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.shell-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-2) var(--gap-4);
+  padding: var(--gap-2) var(--gap-5);
+  border-bottom: 1px solid var(--line);
+  background: var(--paper-2);
+}
+.shell-notice p {
+  flex: 1 1 260px;
+  max-width: none;
+}
+.shell-notice-bad {
+  background: var(--bad-soft);
+}
+.shell-notice-bad strong {
+  color: var(--bad);
+}
+.shell-notice-reason {
+  font: 500 var(--step--1) / 1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+
+/* The lab, compare and tour views fill the window. Very short windows scroll. */
+@media (min-width: 960px) {
+  .shell[data-live] {
+    height: max(100dvh, 560px);
+  }
+  .shell[data-live] .shell-body {
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .shell[data-live] .shell-main {
+    max-height: none;
+    overflow: auto;
+  }
+  .shell[data-live] .shell-main,
+  .shell[data-live] .shell-view {
+    grid-template-rows: minmax(0, 1fr);
+  }
+}
+
+/* Narrow: the brand row scrolls away and the tab row stays pinned. */
+@media (max-width: 759px) {
+  :root {
+    --shell-h: 45px;
+  }
+  .shell-header {
+    top: -48px;
+    display: block;
+    padding: 0;
+  }
+  .shell-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 48px;
+    padding: 0 var(--gap-4);
+  }
+  .shell-nav {
+    justify-content: space-between;
+    gap: 0;
+    padding: 0 10px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .shell-nav a {
+    flex: none;
+    justify-content: center;
+    min-width: var(--target);
+    padding: 0 6px;
+    font-size: 0.9rem;
+  }
+  .shell-nav a::after {
+    inset-inline: 6px;
+  }
+  .shell-notice {
+    padding-inline: var(--gap-4);
+  }
+}
+
+/* Without scripts nothing is loading, so only the notice shows. */
+@media (scripting: none) {
+  .shell-loading {
+    display: none;
+  }
+}
