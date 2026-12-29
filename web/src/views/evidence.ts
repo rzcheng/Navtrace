@@ -82,8 +82,9 @@ function table(caption: string, head: string[], rows: string[][], fit = false): 
  * One tab stop per chart. Arrow keys, hover or tap pick a mark and the line
  * under the chart spells out its values.
  */
-function pickable(list: HTMLElement, options: { node: HTMLElement; text: string }[], hint: string): HTMLElement {
-  const readout = el("p", { class: "evidence-readout small" }, hint);
+function pickable(list: HTMLElement, options: { node: HTMLElement; text: string }[]): HTMLElement {
+  // Starts on the first values, so it never stands empty.
+  const readout = el("p", { class: "evidence-readout small", "aria-live": "polite" }, options[0]?.text ?? "");
   const id = `evidence-${Math.random().toString(36).slice(2, 8)}`;
   let current = -1;
   const pick = (index: number) => {
@@ -259,7 +260,7 @@ function rangeChart(label: string, groups: RangeGroup[], outOf: Published | null
   }
 
   body.append(ticks("bottom"));
-  return [list, pickable(list, options, "Hover, tap or use the arrow keys to read a row.")];
+  return [list, pickable(list, options)];
 }
 
 // -------------------------------------------------------------- gate counts
@@ -366,7 +367,7 @@ function neesChart(): Node[] {
     el("li", {}, el("i", { class: "evidence-key-dot evidence-key-open" }), "Same seeds with GPS on"),
     el("li", {}, el("i", { class: "evidence-key-band" }), `Approximate ${shown(LONG_FACTS.neesLevel)}% range for the mean of ${shown(LONG_FACTS.seeds)} runs if the reported uncertainty were right: ${shown(neesLow)} to ${shown(neesHigh)}`),
   );
-  return [key, plot, pickable(plot, points, "Hover, tap or use the arrow keys to read a point.")];
+  return [key, plot, pickable(plot, points)];
 }
 
 // ------------------------------------------------------------- unit counts

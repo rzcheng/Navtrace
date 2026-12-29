@@ -600,3 +600,17 @@
     font-size: 20px;
   }
 }
+
+/* Forced colors would take the ground away from drawings in white or ink. */
+@media (forced-colors: active) {
+  .learn-road,
+  .learn-loop {
+    forced-color-adjust: none;
+    background: var(--tarmac);
+    color: var(--paint);
+  }
+  .learn-draw {
+    forced-color-adjust: none;
+    background: var(--paper);
+  }
+}

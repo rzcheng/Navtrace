@@ -8,6 +8,7 @@ import { buildRecording } from "../sim/recording.ts";
 import { el, svg } from "../ui/dom.ts";
 import { fixed, meters } from "../ui/format.ts";
 import { IDENTITY } from "../ui/identity.ts";
+import { ignoreScrollTouch } from "../ui/touch-range.ts";
 import { dragSideways } from "./drag.ts";
 import { formula, sym, symbolList } from "./equation.ts";
 
@@ -87,8 +88,9 @@ export function mountBias(root: HTMLElement, app: App): Mounted {
 
   const slider = el("input", {
     type: "range", id: "lbias-gps", min: GPS_S.min, max: GPS_S.max, step: 1, value: gpsS, disabled: true,
-    oninput: () => choose(Number(slider.value)),
   });
+  ignoreScrollTouch(slider);
+  slider.addEventListener("input", () => choose(Number(slider.value)));
   const chosen = el("output", { class: "lbias-chosen", for: "lbias-gps" }, `${gpsS} s`);
   const status = el("p", { class: "lbias-status", role: "status" }, "Running the C++ filter\u2026");
   const full = createChart("GPS the whole time", trueBias);

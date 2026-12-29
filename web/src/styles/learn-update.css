@@ -275,3 +275,11 @@
     align-content: start;
   }
 }
+
+/* Forced colors would take the dark ground away from the white drawing on it. */
+@media (forced-colors: active) {
+  .learn-update-tarmac {
+    forced-color-adjust: none;
+    color: var(--paint);
+  }
+}

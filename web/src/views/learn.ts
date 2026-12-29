@@ -10,6 +10,7 @@ import { mountPredict } from "../learn/predict.ts";
 import { mountUpdate } from "../learn/update.ts";
 import { el, svg } from "../ui/dom.ts";
 import { fixed, seconds } from "../ui/format.ts";
+import { ignoreScrollTouch } from "../ui/touch-range.ts";
 
 const MODEL_URL = docUrl("model.md");
 
@@ -306,6 +307,7 @@ function mountOpening(app: App): Mounted & { node: HTMLElement } {
     show(slider.valueAsNumber);
   };
   play.addEventListener("click", toggle);
+  ignoreScrollTouch(slider);
   slider.addEventListener("input", scrub);
   show(step);
   const refresh = () => {

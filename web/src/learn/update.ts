@@ -7,6 +7,7 @@ import type { Ellipse } from "../core/ellipse.ts";
 import { covarianceEllipse } from "../core/ellipse.ts";
 import { el, svg } from "../ui/dom.ts";
 import { fixed, meters } from "../ui/format.ts";
+import { ignoreScrollTouch } from "../ui/touch-range.ts";
 import { formula, sup, sym, symbolList } from "./equation.ts";
 
 /** Interactive explainer: a GPS fix pulls the estimate part of the way. */
@@ -33,6 +34,12 @@ export function mountUpdate(root: HTMLElement, app: App): Mounted {
         "gyro bias. It updates the covariance with the Joseph form, which holds up better against rounding error.",
     ),
     equation(),
+    el(
+      "p",
+      {},
+      "The code never forms the inverse of ", sym("S"), ". It solves for the gain with a Cholesky factorization instead. " +
+        "After the correction it wraps yaw back into one full turn.",
+    ),
     source,
   );
   root.append(article);
@@ -77,17 +84,19 @@ function equation(): HTMLElement {
       { class: "learn-update-math" },
       formula(sym("r"), " = ", sym("z"), " \u2212 ", sym("Hs")),
       formula(sym("S"), " = ", sym("HPH"), t(), " + ", sym("R")),
+      formula(sym("K"), " = ", sym("PH"), t(), " ", sym("S"), sup("\u22121")),
+      formula(sym("s\u2032"), " = ", sym("s"), " + ", sym("Kr")),
       formula(sym("P\u2032"), " = ", ...factor(), sym("P"), ...factor(), t(), " + ", sym("KRK"), t()),
     ),
     symbolList([
-      [sym("s"), "state"],
+      [el("span", {}, sym("s"), ", ", sym("s\u2032")), "state before and after"],
       [sym("z"), "GPS fix"],
       [sym("H"), "picks position out of the state"],
       [sym("r"), "fix minus predicted position"],
       [sym("R"), "covariance of the fix"],
       [sym("S"), el("span", {}, "covariance of ", sym("r"))],
       [el("span", {}, sym("P"), ", ", sym("P\u2032")), "state covariance before and after"],
-      [sym("K"), "Kalman gain"],
+      [sym("K"), "Kalman gain: how much of the miss goes into each part of the state"],
       [sym("I"), "identity matrix"],
     ]),
   );
@@ -178,10 +187,11 @@ function createPull() {
 
   const slider = el("input", {
     id: "learn-update-sigma", type: "range", min: SIGMA.min, max: SIGMA.max, step: SIGMA.step, value: SIGMA.start,
-    oninput: () => {
-      sigma = Number(slider.value);
-      draw();
-    },
+  });
+  ignoreScrollTouch(slider);
+  slider.addEventListener("input", () => {
+    sigma = Number(slider.value);
+    draw();
   });
   const sigmaText = el("output", { class: "num", for: "learn-update-sigma" });
   const gainText = el("output", { class: "num learn-update-gain", for: "learn-update-sigma" });

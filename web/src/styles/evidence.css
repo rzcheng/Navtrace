@@ -682,3 +682,29 @@
     margin-right: 60px;
   }
 }
+
+/* The numbers stand beside each row, so the sentence is only spoken. */
+@container evidence (min-width: 620.02px) {
+  .evidence-range + .evidence-readout {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* Forced colors would remove the bars and marks, which are backgrounds. */
+@media (forced-colors: active) {
+  .evidence-range,
+  .evidence-gate-row,
+  .evidence-key,
+  .evidence-nees,
+  .evidence-units {
+    forced-color-adjust: none;
+    background: var(--paper);
+    color: var(--ink);
+  }
+}

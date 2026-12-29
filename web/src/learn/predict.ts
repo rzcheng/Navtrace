@@ -7,6 +7,7 @@ import type { Ellipse } from "../core/ellipse.ts";
 import { covarianceEllipse } from "../core/ellipse.ts";
 import { el, svg } from "../ui/dom.ts";
 import { degrees, meters, seconds } from "../ui/format.ts";
+import { ignoreScrollTouch } from "../ui/touch-range.ts";
 import { dragSideways } from "./drag.ts";
 import { formula, sup, sym, symbolList } from "./equation.ts";
 
@@ -169,28 +170,29 @@ export function mountPredict(root: HTMLElement, app: App): Mounted {
       el(
         "div",
         { class: "lpredict-equation" },
+        formula(sym("p", "x"), "\u2032 = ", sym("p", "x"), " + ", sym("h"), " ", sym("v"), " cos(", sym("yaw"), ")"),
+        formula(sym("p", "y"), "\u2032 = ", sym("p", "y"), " + ", sym("h"), " ", sym("v"), " sin(", sym("yaw"), ")"),
+        el(
+          "p",
+          {},
+          "Because of the sine and cosine, the filter treats each step as a straight-line approximation around its current estimate. That is the extended part, and it gets worse when the heading is far off. ",
+          sym("F"),
+          " is that approximation (the Jacobian).",
+        ),
         formula(sym("P\u2032"), " = ", sym("FPF"), sup("T"), " + ", sym("Q", "h")),
         symbolList([
+          [el("span", {}, sym("p", "x"), ", ", sym("p", "y")), "position"],
+          [el("span", {}, sym("v"), ", ", sym("yaw")), "speed and heading"],
           [el("span", {}, sym("P"), ", ", sym("P\u2032")), "covariance before and after one step"],
           [sym("F"), "how the step carries old errors forward, heading into position included"],
-          [sym("Q", "h"), el("span", {}, "new doubt about speed, turn rate and gyro bias over a step of ", sym("h"), " seconds")],
+          [sym("Q", "h"), el("span", {}, "new doubt about speed, turn rate and gyro bias over one step")],
+          [sym("h"), "length of the step in seconds"],
         ]),
       ),
     ),
     el(
       "figure",
       { class: "lpredict-figure" },
-      el("div", { class: "lpredict-frame" }, stage, status),
-      el(
-        "ul",
-        { class: "lpredict-key" },
-        key(svg("ellipse", { class: "lpredict-now", cx: 14, cy: 8, rx: 12, ry: 6 }), "95% ellipse now"),
-        key(svg("ellipse", { class: "lpredict-earlier", cx: 14, cy: 8, rx: 12, ry: 6 }), `Every ${GHOST_EVERY_S} s before`),
-        key(
-          svg("rect", { class: "lpredict-swung", x: 5, y: 3, width: 18, height: 10, rx: 2 }),
-          `Likely spot if the heading is off by ${HEADING_SDS} standard deviations`,
-        ),
-      ),
       el(
         "div",
         { class: "lpredict-controls" },
@@ -204,7 +206,18 @@ export function mountPredict(root: HTMLElement, app: App): Mounted {
           el("div", { class: "lpredict-ticks", "aria-hidden": "true" }, ...[0, 5, 10, 15, 20].map((t) => el("span", {}, `${t}`))),
         ),
       ),
+      el("div", { class: "lpredict-frame" }, stage, status),
       el("dl", { class: "lpredict-readouts" }, halfLength.row, halfWidth.row, heading.row),
+      el(
+        "ul",
+        { class: "lpredict-key" },
+        key(svg("ellipse", { class: "lpredict-now", cx: 14, cy: 8, rx: 12, ry: 6 }), "95% ellipse now"),
+        key(svg("ellipse", { class: "lpredict-earlier", cx: 14, cy: 8, rx: 12, ry: 6 }), `Every ${GHOST_EVERY_S} s before`),
+        key(
+          svg("rect", { class: "lpredict-swung", x: 5, y: 3, width: 18, height: 10, rx: 2 }),
+          `Likely spot if the heading is off by ${HEADING_SDS} standard deviations`,
+        ),
+      ),
       el(
         "figcaption",
         { class: "small muted" },
@@ -219,10 +232,11 @@ export function mountPredict(root: HTMLElement, app: App): Mounted {
   // --------------------------------------------------------------- geometry
   let scale = 1;
   let height = 0;
+  let margin = 0;
   /** Turns the drawing so both drives run left to right. World is unchanged. */
   let tilt = 0;
   const project = (x: number, y: number): [number, number] => [
-    (x * Math.cos(tilt) - y * Math.sin(tilt) - VIEW.left) * scale,
+    margin + (x * Math.cos(tilt) - y * Math.sin(tilt) - VIEW.left) * scale,
     (VIEW.up - x * Math.sin(tilt) - y * Math.cos(tilt)) * scale,
   ];
   const line = (points: readonly Pose[]) =>
@@ -265,8 +279,10 @@ export function mountPredict(root: HTMLElement, app: App): Mounted {
   function build(): void {
     if (!drives || width === 0) return;
     const samples = drives[motion];
-    scale = width / (VIEW.right - VIEW.left);
-    height = (VIEW.up + VIEW.down) * scale;
+    height = stage.clientHeight;
+    scale = Math.min(width / (VIEW.right - VIEW.left), height / (VIEW.up + VIEW.down));
+    // The frame can be wider than the drive, which then stays in the middle.
+    margin = (width - (VIEW.right - VIEW.left) * scale) / 2;
     tilt = (-RATE[motion] * BLIND_S) / 2;
     stage.setAttribute("viewBox", `0 0 ${width} ${height}`);
 
@@ -287,7 +303,7 @@ export function mountPredict(root: HTMLElement, app: App): Mounted {
       // Clear of the path, which leaves to the right or down and to the right.
       motion === "turning"
         ? { class: "lpredict-label", x: fixX + 14, y: fixY - 12 }
-        : { class: "lpredict-label", x: 8, y: fixY + 0.7 * scale + 22 },
+        : { class: "lpredict-label", x: margin + 8, y: fixY + 0.7 * scale + 22 },
       "Last GPS fix",
     );
     const bar = 5 * scale;
@@ -418,6 +434,7 @@ export function mountPredict(root: HTMLElement, app: App): Mounted {
     frame = requestAnimationFrame(tick);
   }
   play.addEventListener("click", () => (frame ? stop() : start()));
+  ignoreScrollTouch(slider);
   slider.addEventListener("input", () => {
     stop();
     setTime(Number(slider.value));

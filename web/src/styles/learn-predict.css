@@ -20,6 +20,10 @@
   border-top: 1px solid var(--line);
 }
 
+.lpredict-equation .learn-terms > div {
+  grid-template-columns: 56px minmax(0, 1fr);
+}
+
 /* ------------------------------------------------------------------- stage */
 .lpredict-figure {
   display: grid;
@@ -29,6 +33,9 @@
 .lpredict-frame {
   position: relative;
   aspect-ratio: 35 / 25.2;
+  width: 100%;
+  /* Controls, drawing and results fit in one screen. */
+  max-height: 440px;
   overflow: hidden;
   border-radius: var(--radius);
   background: var(--tarmac);
@@ -162,6 +169,10 @@ rect.lpredict-swung,
 .lpredict-motions {
   display: flex;
 }
+/* Without the play button the slider takes its place too. */
+.lpredict-play[hidden] + .lpredict-time {
+  grid-column: 2 / -1;
+}
 .lpredict-motions .btn:first-child {
   border-radius: var(--radius) 0 0 var(--radius);
 }
@@ -195,6 +206,7 @@ rect.lpredict-swung,
 }
 .lpredict-time input {
   display: block;
+  width: 100%;
   height: var(--target);
   margin: 0;
 }
@@ -220,8 +232,8 @@ rect.lpredict-swung,
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--gap-3) var(--gap-4);
   margin: 0;
-  padding: var(--gap-3) 0;
-  border-block: 1px solid var(--line);
+  padding-bottom: var(--gap-3);
+  border-bottom: 1px solid var(--line);
 }
 .lpredict-readouts > div {
   display: flex;
@@ -247,7 +259,7 @@ rect.lpredict-swung,
   .lpredict-motions .btn {
     flex: 1;
   }
-  .lpredict-time,
+  .lpredict-controls .lpredict-time,
   .lpredict-motions:has(+ .lpredict-play[hidden]) {
     grid-column: 1 / -1;
   }
@@ -256,5 +268,13 @@ rect.lpredict-swung,
   .lpredict-layout {
     grid-template-columns: minmax(0, 5fr) minmax(0, 9fr);
     gap: var(--gap-6);
+  }
+}
+
+/* Forced colors would take the dark ground away from the white drawing on it. */
+@media (forced-colors: active) {
+  .lpredict-frame {
+    forced-color-adjust: none;
+    color: var(--paint);
   }
 }

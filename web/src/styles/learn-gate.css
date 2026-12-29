@@ -309,3 +309,16 @@
     flex: 1 1 auto;
   }
 }
+
+/* Forced colors would take the dark ground away from the white drawing on it. */
+@media (forced-colors: active) {
+  .learn-gate-stage {
+    forced-color-adjust: none;
+    color: var(--paint);
+  }
+}
+@media (forced-colors: active) {
+  :is(.learn-gate-bar, .learn-gate-over, .learn-gate-marker) {
+    forced-color-adjust: none;
+  }
+}

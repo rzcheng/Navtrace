@@ -106,6 +106,12 @@ export function mountGate(root: HTMLElement, app: App): Mounted {
     el(
       "p",
       { class: "learn-gate-intro" },
+      "The limit is 9.21. If the filter\u2019s model and uncertainty were right, 99 in 100 good fixes would score below " +
+        "it (chi-square, 2 degrees of freedom). That is a design value, not a measured rate.",
+    ),
+    el(
+      "p",
+      { class: "learn-gate-intro" },
       "Switch moments with the fix 6 m out: this miss passes while the filter is unsure and fails once it is " +
         "confident. Then drag it.",
     ),
