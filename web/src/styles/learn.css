@@ -85,8 +85,7 @@
   background: linear-gradient(var(--paint), var(--paint)) 0 calc(100% - 10px) / 100% 4px no-repeat var(--tarmac);
   color: var(--paint);
 }
-.learn-top :focus-visible,
-.learn-end :focus-visible {
+.learn-top :focus-visible {
   outline-color: var(--paint);
 }
 .learn-opening {
@@ -491,14 +490,6 @@
   stroke: var(--ink);
   stroke-width: 3;
 }
-.learn-loop .learn-bot-dark {
-  fill: var(--tarmac-deep);
-  stroke: var(--paint);
-  stroke-width: 2;
-}
-.learn-loop .learn-bot-shell {
-  stroke: none;
-}
 
 .learn-state-table {
   font-size: var(--step--1);
@@ -539,22 +530,19 @@
   }
 }
 
-/* ----------------------------------------------------- limits and the end */
+/* ----------------------------------------------------------------- limits */
 .learn-limits {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--gap-5) var(--gap-4);
   margin: var(--gap-5) 0;
   padding: 0;
+  font-weight: 700;
   list-style: none;
-}
-.learn-limits p {
-  color: var(--ink-2);
-  line-height: 1.4;
 }
 .learn-limit-draw {
   display: block;
-  width: 150px;
+  width: 210px;
   max-width: 100%;
   overflow: visible;
   margin-bottom: var(--gap-2);
@@ -585,16 +573,17 @@
 @media (min-width: 900px) {
   .learn-limits {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--gap-6) var(--gap-5);
+    gap: var(--gap-5);
   }
 }
 
-.learn-end {
-  padding-block: calc(var(--gap-5) + 14px) var(--gap-5);
-  background: linear-gradient(var(--paint), var(--paint)) 0 10px / 100% 4px no-repeat var(--tarmac);
+.learn-onward {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-3) var(--gap-5);
 }
-.learn-end .btn {
-  border-color: var(--signal);
+.learn-onward .btn {
   text-decoration: none;
 }
 

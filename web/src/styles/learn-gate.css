@@ -88,7 +88,12 @@
   stroke-linejoin: round;
   paint-order: stroke;
   font: 700 var(--step--1) / 1 var(--font);
+  text-anchor: middle;
+  dominant-baseline: central;
   pointer-events: none;
+}
+.learn-gate-scalebar + .learn-gate-text {
+  text-anchor: start;
 }
 .learn-gate-region-label {
   stroke: none;
@@ -177,13 +182,6 @@
   display: grid;
   align-content: start;
   gap: var(--gap-3);
-}
-/* Tall enough for the tag, so switching fixes moves nothing below. */
-.learn-gate-origin {
-  display: flex;
-  align-items: center;
-  min-height: 24px;
-  color: var(--ink-2);
 }
 .learn-gate-score {
   display: flex;

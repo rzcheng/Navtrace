@@ -143,7 +143,6 @@ function loopRoad(): SVGElement {
     svg("path", { class: "learn-road-arrow", d: "M226 48h-24v-7l-18 10 18 10v-7h24z" }),
     svg("text", { class: "learn-road-word", x: 252, y: 248, "text-anchor": "middle" }, "Correct"),
     svg("path", { class: "learn-road-arrow", d: "M304 237h24v-7l18 10-18 10v-7h-24z" }),
-    svg("g", { transform: "translate(412 144) rotate(-90) scale(0.38)" }, robotFromAbove()),
   );
 }
 
@@ -538,54 +537,22 @@ const dot = (cx: number, cy: number, r: number, kind = "") => svg("circle", { cl
 const smallRobot = (x: number, y: number, size = 0.3) =>
   svg("g", { transform: `translate(${x} ${y}) scale(${size})` }, robotFromAbove());
 
-const LIMITS: [name: string, words: string, left: number, drawing: SVGElement[]][] = [
-  [
-    "Real drives",
-    "Simulated runs only. Not for navigation.",
-    25,
-    [stroke("M26 6H94V48H26ZM48 60H72M60 48V60"), stroke("M34 40C46 40 46 18 60 18S74 34 86 14", "dash")],
-  ],
+const LIMITS: [name: string, left: number, drawing: SVGElement[]][] = [
   [
     "Wheel slip",
-    "Would mislead it. Never simulated here.",
     9,
     [stroke("M10 56H110"), dot(66, 34, 22), dot(66, 34, 4, "solid"), stroke("M52 34A14 14 0 0 1 78 27M79 18V28H69"), stroke("M12 48H32M20 40H36", "a")],
   ],
-  [
-    "Sideways motion",
-    "Assumed never to happen.",
-    36,
-    [smallRobot(60, 22), stroke("M60 42V60M53 53L60 60L67 53", "a")],
-  ],
+  ["Sideways motion", 36, [smallRobot(60, 22), stroke("M60 42V60M53 53L60 60L67 53", "a")]],
   [
     "Hills",
-    "Flat ground: no height, pitch or roll.",
     7,
     [stroke("M8 58H112L74 22Z"), svg("g", { transform: "translate(44 33) rotate(-29)" }, stroke("M-15 -13H9Q15 -13 15 -4H-15Z"), dot(-8, 0, 5, "solid"), dot(8, 0, 5, "solid"))],
   ],
   [
-    "Sensor placement",
-    "All calibrated, all at one point.",
-    20,
-    [smallRobot(60, 32, 0.52), dot(39, 32, 7, "a"), dot(66, 18, 5, "a"), dot(86, 40, 5, "a")],
-  ],
-  [
     "Late readings",
-    "Refused, not sorted in.",
     9,
     [stroke("M10 50H110M24 38V50M48 38V50M96 38V50"), stroke("M72 38V50", "a dash"), stroke("M108 34C104 12 80 12 73 30M69 21L72.500 31L82 27", "a")],
-  ],
-  [
-    "Recovery",
-    "Nothing resets it after a wrong rejection.",
-    13,
-    [svg("ellipse", { class: "dash", cx: 38, cy: 36, rx: 24, ry: 14 }), dot(38, 36, 4, "solid"), dot(90, 24, 11), stroke("M85 19L95 29M95 19L85 29", "a")],
-  ],
-  [
-    "Self-check",
-    "It can be confident and wrong.",
-    21,
-    [svg("ellipse", { cx: 34, cy: 34, rx: 12, ry: 7 }), dot(34, 34, 3, "solid"), stroke("M52 34H76", "a dash"), stroke("M92 24L102 34L92 44L82 34Z")],
   ],
 ];
 
@@ -597,20 +564,14 @@ const limitsSection = () =>
       "div",
       { class: "learn-inner" },
       el("h2", { id: "learn-limits-title" }, "What this model leaves out"),
+      el("ul", { class: "learn-limits" }, ...LIMITS.map(([name, left, drawing]) => el("li", {}, limitDrawing(left, drawing), name))),
       el(
-        "ul",
-        { class: "learn-limits" },
-        ...LIMITS.map(([name, words, left, drawing]) => el("li", {}, limitDrawing(left, drawing), el("h3", {}, name), el("p", {}, words))),
+        "div",
+        { class: "learn-onward" },
+        el("a", { class: "btn btn-primary", href: "#tour" }, "Take the guided tour"),
+        el("a", { class: "small", href: MODEL_URL, target: "_blank", rel: "noopener" }, "Equations and assumptions"),
       ),
-      el("a", { class: "small", href: MODEL_URL, target: "_blank", rel: "noopener" }, "Equations and assumptions"),
     ),
-  );
-
-const closing = () =>
-  el(
-    "div",
-    { class: "learn-end" },
-    el("div", { class: "learn-inner" }, el("a", { class: "btn btn-primary", href: "#tour" }, "Take the guided tour")),
   );
 
 /** Short visual explainers of the EKF, read top to bottom. */
@@ -634,7 +595,6 @@ export function mountLearn(root: HTMLElement, app: App): Mounted {
     stateSection(),
     ...explainers.nodes,
     limitsSection(),
-    closing(),
   );
   root.append(page);
   return {

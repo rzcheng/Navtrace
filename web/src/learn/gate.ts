@@ -86,6 +86,15 @@ const nisText = (nis: number, limit: number) => fixed(nis, Math.abs(nis - limit)
 
 const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+
+/** A rectangle on the screen, as its center and half its size, in pixels. */
+interface Box extends Point {
+  w: number;
+  h: number;
+}
+const square = (p: Point, half: number): Box => ({ ...p, w: half, h: half });
+const overlaps = (a: Box, b: Box) => Math.abs(a.x - b.x) < a.w + b.w && Math.abs(a.y - b.y) < a.h + b.h;
+
 const along = (value: number) =>
   (100 * Math.log(clamp(value, SCALE.min, SCALE.max) / SCALE.min)) / Math.log(SCALE.max / SCALE.min);
 
@@ -161,9 +170,9 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
 
   const grid = svg("path", { class: "learn-gate-grid" });
   const region = svg("ellipse", { class: "learn-gate-region" });
-  const regionLabel = svg("text", { class: "learn-gate-region-label", "text-anchor": "middle" }, "Accepted inside");
+  const regionLabel = svg("text", { class: "learn-gate-region-label" }, "Accepted inside");
   const miss = svg("line", { class: "learn-gate-miss" });
-  const missLabel = svg("text", { class: "learn-gate-text", "text-anchor": "middle" });
+  const missLabel = svg("text", { class: "learn-gate-text" });
   const prediction = svg(
     "g",
     { class: "learn-gate-prediction" },
@@ -179,7 +188,6 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
       class: "learn-gate-fix",
       tabindex: 0,
       role: "slider",
-      "aria-label": "GPS fix. Arrow keys move it, Home puts it back at 6 m",
       "aria-valuemin": 0,
       "aria-valuemax": Math.ceil(Math.hypot(FIELD_M.width, FIELD_M.height)),
     },
@@ -189,7 +197,7 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
     svg("circle", { class: "learn-gate-disc", r: 11 }),
     svg("path", { class: "learn-gate-cross", d: "M-8 -8L8 8M8 -8L-8 8" }),
   );
-  const fixLabel = svg("text", { class: "learn-gate-text", "text-anchor": "middle" }, "GPS fix");
+  const fixLabel = svg("text", { class: "learn-gate-text" });
   const scaleBar = svg("path", { class: "learn-gate-scalebar" });
   const scaleLabel = svg("text", { class: "learn-gate-text" }, `${GRID_M} m`);
   const field = svg(
@@ -222,9 +230,6 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
 
   // ------------------------------------------------------------- the readout
 
-  /** Who worked out the number below: this page, or the C++ filter. */
-  const origin = el("p", { class: "learn-gate-origin small" });
-  const live = el("span", { class: "tag-live" }, "Live demo");
   const nisValue = el("output", { class: "learn-gate-nis num" });
   const verdict = el("strong", { class: "learn-gate-verdict" });
   const marker = el("span", { class: "learn-gate-marker" });
@@ -247,7 +252,6 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
   const readout = el(
     "div",
     { class: "learn-gate-readout" },
-    origin,
     el("div", { class: "learn-gate-score" }, el("span", { class: "learn-gate-name" }, "NIS"), nisValue, verdict),
     gauge,
     whatHappened(moments),
@@ -265,7 +269,7 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
     ),
   );
   const testButton = el("button", { class: "btn", type: "button", onclick: () => choose("test") }, "6 m test fix");
-  const realButton = el("button", { class: "btn", type: "button", onclick: () => choose("real") }, "Real fix");
+  const realButton = el("button", { class: "btn", type: "button", onclick: () => choose("real") }, "Recorded fix");
   const controls = el(
     "div",
     { class: "learn-gate-controls" },
@@ -344,15 +348,6 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
     region.setAttribute("ry", String(gate.minor * perMeter));
     put(region, { x: 0, y: 0 });
     region.setAttribute("transform", `${region.getAttribute("transform")} rotate(${degrees})`);
-    // Along the band while it is long, below the ellipse once it is small.
-    const long = gate.major * perMeter > size.width / 2;
-    const c = toScreen({ x: 0, y: 0 });
-    regionLabel.setAttribute(
-      "transform",
-      long
-        ? `translate(${c.x} ${c.y}) rotate(${degrees}) translate(${-size.width * 0.3} 5)`
-        : `translate(${c.x} ${c.y + gate.major * perMeter + 20})`,
-    );
   }
 
   function drawFix(): void {
@@ -366,29 +361,15 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
     miss.setAttribute("y1", String(c.y));
     miss.setAttribute("x2", String(at.x));
     miss.setAttribute("y2", String(at.y));
-    // Label the miss beside its middle, once there is room for it.
-    const reach = Math.hypot(at.x - c.x, at.y - c.y);
-    missLabel.style.display = reach < 78 ? "none" : "";
     missLabel.textContent = meters(distance, 1);
-    const up = at.x >= c.x ? 1 : -1;
-    const side = { x: (up * (at.y - c.y)) / (reach || 1), y: (-up * (at.x - c.x)) / (reach || 1) };
-    missLabel.setAttribute(
-      "transform",
-      `translate(${(c.x + at.x) / 2 + side.x * 24} ${(c.y + at.y) / 2 + side.y * 14 + 5})`,
-    );
-
-    // The prediction's name goes on the side away from the fix.
-    const left = at.x >= c.x;
-    predictionLabel.setAttribute("text-anchor", left ? "end" : "start");
-    put(predictionLabel, { x: 0, y: 0 }, left ? -18 : 18, 5);
 
     put(handle, fix);
     handle.classList.toggle("is-rejected", rejected);
     // Around a recorded fix the truth mark takes the place of the arrows.
     handle.classList.toggle("is-real", mode === "real");
-    const below = at.y + 64 < size.height;
-    put(fixLabel, fix, 0, below ? (mode === "real" ? 52 : 46) : -36);
-    fixLabel.setAttribute("text-anchor", at.x < 50 ? "start" : at.x > size.width - 50 ? "end" : "middle");
+    const name = mode === "real" ? "GPS fix" : "Test fix";
+    fixLabel.textContent = name;
+    handle.setAttribute("aria-label", `${name}. Arrow keys move it, Home puts it back at 6 m`);
     handle.setAttribute("aria-valuenow", distance.toFixed(1));
     handle.setAttribute("aria-valuetext", summary());
 
@@ -401,22 +382,95 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
     truthMark.setAttribute("d", framed ? "M0 -32L32 0L0 32L-32 0Z" : "M0 -9L9 0L0 9L-9 0Z");
     truthMark.classList.toggle("is-frame", framed);
     truthLabel.textContent = framed ? `Truth, ${meters(gap, 1)} from the fix` : "Truth";
-    truthLabel.setAttribute("text-anchor", framed ? "middle" : "end");
-    // Otherwise the name goes across the line from the distance label.
-    if (framed) put(truthLabel, moment.truth, 0, -40);
-    else put(truthLabel, moment.truth, -side.x * 18, -side.y * 18 + 5);
+    placeLabels(at, real ? toScreen(moment.truth) : null, framed);
 
     nisValue.textContent = nisText(nis, moment.limit);
     verdict.textContent = rejected ? "Rejected" : "Accepted";
     verdict.classList.toggle("is-rejected", rejected);
-    if (origin.dataset.real !== String(real)) {
-      origin.dataset.real = String(real);
-      origin.replaceChildren(real ? live : "Illustration");
-    }
     marker.style.left = `${along(nis)}%`;
     momentButtons.forEach((b, i) => b.setAttribute("aria-pressed", String(moments[i] === moment)));
     testButton.setAttribute("aria-pressed", String(mode === "test"));
     realButton.setAttribute("aria-pressed", String(real));
+  }
+
+  /**
+   * Puts each name beside its mark, in the first spot that is clear of the
+   * marks, the dotted line and the names already placed.
+   */
+  function placeLabels(at: Point, truth: Point | null, framed: boolean): void {
+    const c = toScreen({ x: 0, y: 0 });
+    const fixHalf = framed && truth ? 34 : truth ? 22 : 31;
+    const taken: Box[] = [square(c, 14), square(at, fixHalf)];
+    if (truth && !framed) taken.push(square(truth, 13));
+    // The scale bar and its label.
+    taken.push({ x: 36 + (GRID_M * perMeter) / 2, y: size.height - 18, w: 28 + (GRID_M * perMeter) / 2, h: 12 });
+    const reach = Math.hypot(at.x - c.x, at.y - c.y) || 1;
+    const line: Box[] = [];
+    for (let d = 0; d < reach; d += 6) {
+      line.push(square({ x: c.x + ((at.x - c.x) * d) / reach, y: c.y + ((at.y - c.y) * d) / reach }, 2));
+    }
+
+    type Spot = Point & { turn?: number };
+    /** Returns whether a clear spot was found. Without one the first is used. */
+    const settle = (label: SVGElement, spotsFor: (w: number, h: number) => Spot[]): boolean => {
+      label.style.display = "";
+      const { width, height } = (label as SVGTextElement).getBBox();
+      const [w, h] = [width / 2 + 2, height / 2];
+      const boxOf = ({ x, y, turn = 0 }: Spot): Box => {
+        const [cos, sin] = [Math.abs(Math.cos(turn)), Math.abs(Math.sin(turn))];
+        return { x, y, w: w * cos + h * sin, h: w * sin + h * cos };
+      };
+      const spots = spotsFor(w, h);
+      const clear = spots.find((spot) => {
+        const box = boxOf(spot);
+        const inside = box.x >= box.w && box.x <= size.width - box.w && box.y >= box.h && box.y <= size.height - box.h;
+        return inside && ![...taken, ...line].some((other) => overlaps(box, other));
+      });
+      const spot = clear ?? spots[0]!;
+      taken.push(boxOf(spot));
+      label.setAttribute("transform", `translate(${spot.x} ${spot.y}) rotate(${((spot.turn ?? 0) * 180) / Math.PI})`);
+      return clear !== undefined;
+    };
+    /** Below, above, left and right of a mark, then its four corners. */
+    const around = (p: Point, half: number) => (w: number, h: number): Spot[] => {
+      const [dx, dy] = [half + w + 3, half + h + 2];
+      const x = clamp(p.x, w + 4, size.width - w - 4);
+      return [
+        { x, y: p.y + dy },
+        { x, y: p.y - dy },
+        { x: p.x - dx, y: p.y },
+        { x: p.x + dx, y: p.y },
+        ...[[-1, 1], [1, -1], [1, 1], [-1, -1]].map(([sx, sy]) => ({ x: p.x + sx! * (w + 6), y: p.y + sy! * dy })),
+      ];
+    };
+
+    settle(fixLabel, around(at, fixHalf));
+    if (truth && framed) settle(truthLabel, around(truth, fixHalf));
+    else if (truth) settle(truthLabel, (w, h) => around(truth, 9)(w, h).slice(4));
+    // The prediction's name goes on the side away from the fix.
+    settle(predictionLabel, (w, h) => {
+      const [below, above, left, right] = around(c, 14)(w, h);
+      return at.x >= c.x ? [left!, right!, above!, below!] : [right!, left!, above!, below!];
+    });
+    // Inside the band while it is long, beside the ellipse once it is small.
+    const { major, angle } = moment.gate;
+    settle(
+      regionLabel,
+      major * perMeter > size.width / 2
+        ? () => [-0.3, 0.3, -0.18, 0.18].map((k) => {
+            const d = k * size.width;
+            return { x: c.x + d * Math.cos(angle), y: c.y - d * Math.sin(angle), turn: -angle };
+          })
+        : (w, h) => [...around(c, major * perMeter)(w, h), ...around(at, fixHalf)(w, h)],
+    );
+    // The distance goes beside the middle of the line, or nowhere.
+    const n = { x: (at.y - c.y) / reach, y: -(at.x - c.x) / reach };
+    const found = settle(missLabel, (w, h) => {
+      const off = Math.abs(n.x) * w + Math.abs(n.y) * h + 3;
+      const up = n.y <= 0 ? 1 : -1;
+      return [up, -up].map((s) => ({ x: (c.x + at.x) / 2 + s * n.x * off, y: (c.y + at.y) / 2 + s * n.y * off }));
+    });
+    if (!found) missLabel.style.display = "none";
   }
 
   function layout(): void {
@@ -431,7 +485,7 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
     for (let y = (height / 2) % every; y < height; y += every) lines += `M0 ${y}H${width}`;
     grid.setAttribute("d", lines);
     scaleBar.setAttribute("d", `M14 ${height - 20}v6h${every}v-6`);
-    scaleLabel.setAttribute("transform", `translate(${22 + every} ${height - 12})`);
+    scaleLabel.setAttribute("transform", `translate(${22 + every} ${height - 17})`);
     put(prediction, { x: 0, y: 0 });
     drawGate();
     drawFix();
@@ -511,7 +565,7 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
         "p",
         { class: "learn-source small" },
         el("span", { class: "tag-live" }, "Live demo"),
-        `Gated EKF, a reproduction of M2 seed ${SEED}. Only the test fix is scored by this page.`,
+        `Gated EKF, a reproduction of M2 seed ${SEED}. This page adds and scores the test fix.`,
       ),
       drawer("Equations", equation(limit)),
     ],
@@ -561,14 +615,14 @@ function whatHappened(moments: Moment[]): HTMLElement {
   return el(
     "table",
     { class: "learn-gate-outcome" },
-    el("caption", { class: "visually-hidden" }, "The two real fixes, compared with the simulator's truth"),
+    el("caption", { class: "visually-hidden" }, "The two recorded fixes, compared with the simulator's truth"),
     el(
       "thead",
       {},
       el(
         "tr",
         {},
-        el("th", { scope: "col" }, "Real fix"),
+        el("th", { scope: "col" }, "Recorded fix"),
         ...moments.map((m) => el("th", { scope: "col", class: "num" }, seconds(m.timeS))),
       ),
     ),

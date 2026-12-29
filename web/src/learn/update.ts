@@ -302,7 +302,7 @@ function createPull() {
   };
 }
 
-// ------------------------------------------------------- one real GPS update
+// ------------------------------------------------------- one recorded GPS update
 
 interface RealUpdate {
   tUs: number;
@@ -374,7 +374,7 @@ function createRealUpdate() {
   const summary = el("dl", { class: "learn-update-readouts" }, gap.row, moved.row);
   const makeCells = () => [0, 1, 2, 3].map(() => el("td", { class: "num" }));
   const rows = { before: makeCells(), fix: makeCells(), after: makeCells() };
-  const table = valueTable("One real GPS update, in meters", ["x", "y", "Std x", "Std y"], [
+  const table = valueTable("One recorded GPS update, in meters", ["x", "y", "Std x", "Std y"], [
     row("Before", ...rows.before),
     row("GPS fix", ...rows.fix),
     row("After", ...rows.after),
@@ -386,7 +386,7 @@ function createRealUpdate() {
   const node = el(
     "section",
     { class: "learn-update-real", "aria-labelledby": "learn-update-real-title" },
-    el("div", { class: "learn-update-head" }, el("h3", { id: "learn-update-real-title" }, "One real update")),
+    el("div", { class: "learn-update-head" }, el("h3", { id: "learn-update-real-title" }, "One recorded update")),
     plot,
     summary,
     table,

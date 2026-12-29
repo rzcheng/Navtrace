@@ -252,6 +252,7 @@ rect.lpredict-swung,
     flex: 1;
   }
   .lpredict-controls .lpredict-time,
+  .lpredict-play[hidden] + .lpredict-time,
   .lpredict-motions:has(+ .lpredict-play[hidden]) {
     grid-column: 1 / -1;
   }
