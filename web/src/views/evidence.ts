@@ -15,45 +15,43 @@ import {
   docUrl,
   shown,
 } from "../data/published.ts";
-import type { DocName, NeesPoint, Published, PublishedCount, PublishedRange } from "../data/published.ts";
+import type { DocName, FaultPattern, NeesPoint, Published, PublishedCount, PublishedRange } from "../data/published.ts";
 import { el, svg } from "../ui/dom.ts";
 import { IDENTITY } from "../ui/identity.ts";
 
 type Method = "dr" | "ekf" | "gated";
-type Children = (Node | string | null)[];
 
 // ------------------------------------------------------------ small pieces
 
 const docLink = (doc: DocName) =>
   el("a", { class: "evidence-doc", href: docUrl(doc), target: "_blank", rel: "noopener" }, `docs/${doc}`);
 
-/** The provenance line that every figure and quoted number sits under. */
-const source = (...docs: DocName[]) =>
-  el("p", { class: "evidence-source small" }, el("span", { class: "tag-study" }, "Published study"), ...docs.map(docLink));
+const studyTag = () => el("span", { class: "tag-study" }, "Published study");
 
-const term = (name: string, ...rest: Children) => el("p", { class: "evidence-term" }, el("dfn", {}, name), ...rest);
+/** The provenance line. One per section covers every number in it. */
+const source = (...docs: DocName[]) => el("p", { class: "evidence-source small" }, studyTag(), ...docs.map(docLink));
 
 const rangeText = (r: PublishedRange) => `${shown(r.median)} [${shown(r.low)}, ${shown(r.high)}]`;
 const countText = (c: PublishedCount) => `${shown(c.count)} of ${shown(c.total)}`;
 
 interface FigureOptions {
   title: string;
-  lead: string;
-  docs: DocName[];
+  /** Leaves the title to screen readers, for the first chart under a heading. */
+  plain?: boolean;
   body: Node[];
   note?: string;
   table?: HTMLTableElement;
 }
 
-function figure({ title, lead, docs, body, note, table }: FigureOptions): HTMLElement {
+function figure({ title, plain, body, note, table }: FigureOptions): HTMLElement {
   return el(
     "figure",
-    { class: "evidence-figure" },
-    el("figcaption", {}, el("h3", {}, title), el("p", { class: "muted" }, lead), source(...docs)),
+    { class: `evidence-figure${plain ? " evidence-figure-plain" : ""}` },
+    el("figcaption", { class: plain ? "visually-hidden" : undefined }, plain ? title : el("h3", {}, title)),
     ...body,
-    note ? el("p", { class: "evidence-note small muted" }, note) : null,
+    note ? el("p", { class: "small muted" }, note) : null,
     table
-      ? el("details", { class: "evidence-details" }, el("summary", {}, "Show these numbers as a table"), scroller(title, table))
+      ? el("details", { class: "evidence-details" }, el("summary", { class: "small" }, "Numbers as a table"), scroller(title, table))
       : null,
   );
 }
@@ -141,6 +139,7 @@ interface RangeRow {
 interface RangeGroup {
   label: string;
   about: string;
+  pattern: FaultPattern;
   rows: RangeRow[];
 }
 
@@ -153,7 +152,55 @@ interface RangeReference {
 const rangeWords = (r: PublishedRange) =>
   `median ${shown(r.median)}\u00a0m, lowest ${shown(r.low)}\u00a0m, highest ${shown(r.high)}\u00a0m.`;
 
-function rangeChart(label: string, groups: RangeGroup[], outOf: Published | null, reference?: RangeReference): Node[] {
+const RUN_S = 60;
+
+/** GPS over the 60 s run: a line while it is good, raised while it is shifted, hatched while it is off. */
+function patternGlyph({ gps, stillS }: FaultPattern): HTMLElement {
+  const part = (kind: string, from: number, to: number) =>
+    el("i", {
+      class: `evidence-gps-${kind}`,
+      style: { left: `${((100 * from) / RUN_S).toFixed(3)}%`, width: `${((100 * (to - from)) / RUN_S).toFixed(3)}%` },
+    });
+  const parts: Node[] = [];
+  let at = 0;
+  for (const { kind, fromS, toS } of gps) {
+    if (fromS > at) parts.push(part("good", at, fromS));
+    parts.push(part(kind, fromS, toS));
+    at = toS;
+  }
+  if (at < RUN_S) parts.push(part("good", at, RUN_S));
+  if (stillS) parts.push(part("still", ...stillS));
+  return el("span", { class: "evidence-gps" }, ...parts);
+}
+
+function rangeKey(runs: string, still: boolean): Node {
+  const gps = (kind: string, name: string) =>
+    el("li", {}, el("span", { class: "evidence-gps evidence-gps-key" }, el("i", { class: `evidence-gps-${kind}` })), name);
+  return el(
+    "ul",
+    { class: "evidence-key small" },
+    gps("good", "GPS good"),
+    gps("off", "GPS off"),
+    gps("shifted", "GPS shifted"),
+    still ? gps("still", "Robot stands still") : null,
+    el(
+      "li",
+      {},
+      el("span", { class: "evidence-key-range" }, el("i", { class: "evidence-span" }), el("i", { class: "evidence-mark evidence-mark-ekf" })),
+      `Median, lowest and highest of ${runs} seeds, not a confidence interval`,
+    ),
+  );
+}
+
+interface RangeOptions {
+  label: string;
+  axis: string;
+  groups: RangeGroup[];
+  outOf?: Published;
+  reference?: RangeReference;
+}
+
+function rangeChart({ label, axis, groups, outOf, reference }: RangeOptions): Node[] {
   const options: { node: HTMLElement; text: string }[] = [];
   const list = el("div", { class: `evidence-range${outOf ? " evidence-range-settled" : ""}`, "aria-label": label });
   const grid = () =>
@@ -164,7 +211,7 @@ function rangeChart(label: string, groups: RangeGroup[], outOf: Published | null
       "div",
       { class: "evidence-range-head evidence-row small", "aria-hidden": "true" },
       el("span", {}),
-      el("span", { class: "evidence-axis-title" }, "Position RMSE in meters, log scale"),
+      el("span", { class: "evidence-axis-title" }, axis),
       el("span", { class: "evidence-median" }, "Median"),
       el("span", { class: "evidence-extent" }, "Lowest to highest"),
       outOf ? el("span", { class: "evidence-settled" }, "Settled") : null,
@@ -175,7 +222,7 @@ function rangeChart(label: string, groups: RangeGroup[], outOf: Published | null
     el(
       "div",
       { class: `evidence-row evidence-ticks evidence-ticks-${place} small`, "aria-hidden": "true" },
-      el("span", {}),
+      el("span", {}, el("span", { class: "evidence-clock" }, el("span", {}, "0"), el("span", {}, `${RUN_S}\u00a0s`))),
       el(
         "span",
         { class: "evidence-plot" },
@@ -214,9 +261,7 @@ function rangeChart(label: string, groups: RangeGroup[], outOf: Published | null
   }
   body.append(ticks("top"));
 
-  for (const { label: name, about, rows: results } of groups) {
-    // Keeps a number and its unit on one line.
-    const group = { label: name, about: about.replace(/(\d) s\b/g, "$1\u00a0s"), rows: results };
+  for (const group of groups) {
     const rows = group.rows.map(({ method, range, settled }) => {
       const settledText = settled === undefined || !outOf ? null : settled ? `${shown(settled)} of ${shown(outOf)}` : "n/a";
       const node = el(
@@ -252,7 +297,7 @@ function rangeChart(label: string, groups: RangeGroup[], outOf: Published | null
           "div",
           { class: "evidence-case", "aria-hidden": "true" },
           el("b", {}, group.label),
-          el("span", { class: "small muted" }, group.about),
+          patternGlyph(group.pattern),
         ),
         el("div", { class: "evidence-rows", role: "presentation" }, ...rows),
       ),
@@ -278,7 +323,7 @@ function gateChart(): Node {
             el("i", { style: { width: `${((100 * c.count.value) / c.total.value).toFixed(3)}%` } }),
           )
         : null,
-      c ? el("span", { class: "evidence-num" }, countText(c)) : el("span", { class: "muted" }, "No faults in this case"),
+      c ? el("span", { class: "evidence-num" }, countText(c)) : el("span", { class: "muted" }, "None injected"),
     );
   return el(
     "div",
@@ -287,16 +332,16 @@ function gateChart(): Node {
       "div",
       { class: "evidence-gate-row evidence-gate-head", "aria-hidden": "true" },
       el("span", {}),
-      el("span", {}, el("b", {}, "Faulty fixes rejected"), el("span", { class: "small muted" }, "What the gate is for")),
-      el("span", {}, el("b", {}, "Good fixes rejected"), el("span", { class: "small muted" }, "What it costs")),
+      el("b", {}, "Faulty fixes"),
+      el("b", {}, "Good fixes"),
     ),
     ...M2_GATE.map((row) =>
       el(
         "div",
         { class: "evidence-gate-row" },
         el("b", {}, row.label),
-        bar("Faulty fixes rejected", row.injected),
-        bar("Good fixes rejected", row.clean),
+        bar("Faulty", row.injected),
+        bar("Good", row.clean),
       ),
     ),
   );
@@ -365,9 +410,12 @@ function neesChart(): Node[] {
     { class: "evidence-key small" },
     el("li", {}, el("i", { class: "evidence-key-dot" }), "GPS lost, then returned"),
     el("li", {}, el("i", { class: "evidence-key-dot evidence-key-open" }), "Same seeds with GPS on"),
-    el("li", {}, el("i", { class: "evidence-key-band" }), `Approximate ${shown(LONG_FACTS.neesLevel)}% range for the mean of ${shown(LONG_FACTS.seeds)} runs if the reported uncertainty were right: ${shown(neesLow)} to ${shown(neesHigh)}`),
+    el("li", {}, el("i", { class: "evidence-key-band" }), `Approximate ${shown(LONG_FACTS.neesLevel)}% range if the reported uncertainty were right, ${shown(neesLow)} to ${shown(neesHigh)}`),
   );
-  return [key, plot, pickable(plot, points)];
+  const readout = pickable(plot, points);
+  // Every point is labeled in the drawing, so the sentence is only spoken.
+  readout.classList.add("visually-hidden");
+  return [key, plot, readout];
 }
 
 // ------------------------------------------------------------- unit counts
@@ -408,8 +456,12 @@ function units(rows: { label: string; method: Method; count: PublishedCount }[],
 interface Section {
   title: string;
   nav: string;
+  /** Reports behind every number in the section. */
+  docs?: DocName[];
   body: Node[];
 }
+
+const lead = (text: string) => el("p", { class: "evidence-lead" }, text);
 
 function m2Section(open: (view: ViewId) => void): Section {
   const f = M2_FACTS;
@@ -419,32 +471,28 @@ function m2Section(open: (view: ViewId) => void): Section {
   return {
     title: "GPS faults",
     nav: "GPS faults (M2)",
+    docs: ["m2_results.md"],
     body: [
-      el(
-        "p",
-        { class: "evidence-lead" },
-        "Study M2 broke the GPS in four ways and replayed each recording through dead reckoning, the basic EKF and the gated EKF. The gate lowered the error on all three seeds for spikes and for a sustained offset. It raised the error on all three seeds when GPS was lost early and came back shifted.",
-      ),
-      source("m2_results.md", "m2_protocol.md"),
-      term(
-        "RMSE",
-        ", root mean square error, is the typical distance between the estimated and the true position over a whole run, with large misses counting more.",
+      lead(
+        "On all three seeds the gate lowered the error for spikes and a sustained offset, and raised it when GPS was lost early and came back shifted.",
       ),
       figure({
         title: "Position error in each case",
-        lead: "The mark is the median of three seeds. The bar runs from the lowest seed to the highest. It shows spread, not a confidence interval.",
-        docs: ["m2_results.md"],
-        body: rangeChart(
-          "Position RMSE by GPS case and method",
-          M2_RMSE.map((row) => ({
-            label: row.label,
-            about: row.about,
-            rows: methods.map((method) => ({ method, range: row[method] })),
-          })),
-          null,
-          { label: IDENTITY.dr.name, range: deadReckoning },
-        ),
-        note: `Dead reckoning ignores GPS, which is why its result never changes. Its three seeds ran from ${shown(deadReckoning.low)} to ${shown(deadReckoning.high)}\u00a0m.`,
+        plain: true,
+        body: [
+          rangeKey(String(M2_FAILURE.length), false),
+          ...rangeChart({
+            label: "Position RMSE by GPS case and method",
+            axis: "Position RMSE (typical error over a run), meters, log scale",
+            groups: M2_RMSE.map((row) => ({
+              label: row.label,
+              about: row.about,
+              pattern: row.pattern,
+              rows: methods.map((method) => ({ method, range: row[method] })),
+            })),
+            reference: { label: IDENTITY.dr.name, range: deadReckoning },
+          }),
+        ],
         table: table(
           "Whole-run position RMSE in meters, median [lowest, highest] of three seeds",
           ["Case", "Dead reckoning", "Basic EKF", "Gated EKF"],
@@ -452,21 +500,14 @@ function m2Section(open: (view: ViewId) => void): Section {
         ),
       }),
       figure({
-        title: "What the gate rejected",
-        lead: "The gate drops a GPS fix that lands too far from where the filter expects it. It cannot tell a bad fix from a good fix that contradicts a wrong estimate.",
-        docs: ["m2_results.md"],
+        title: "GPS fixes the gate rejected",
         body: [gateChart()],
-        note: "Bars show the share of fixes, pooled over the three seeds. These are counts for these faults, not a detection rate. The basic EKF accepted every fix.",
       }),
       figure({
-        title: "The failure, seed by seed",
-        lead:
-          `After the early dropout and shifted return, good GPS ran from ${shown(f.cleanFromS)} to ${shown(f.cleanToS)}\u00a0s. ` +
-          `The gated EKF rejected all ${shown(f.cleanRejected)} good fixes on every seed.`,
-        docs: ["m2_results.md"],
+        title: "Early dropout, offset return, seed by seed",
         body: [
           scroller(
-            "The failure, seed by seed",
+            "Early dropout, offset return, seed by seed",
             table(
               "Early dropout with offset return, by seed",
               [
@@ -488,25 +529,14 @@ function m2Section(open: (view: ViewId) => void): Section {
           ),
           el(
             "div",
-            { class: "evidence-prose" },
-            term(
-              "NIS",
-              `, normalized innovation squared, is how far a fix lands from the prediction, measured against the uncertainty the filter reports. The gate rejects anything above ${shown(f.threshold)}.`,
-            ),
+            { class: "evidence-foot" },
             el(
               "p",
               {},
-              `Seeds 70002 and 70003 accepted shifted fixes, became confident around the wrong place, and then refused the good ones. Seed 70001 accepted none of them. It had already drifted ${shown(f.driftM)}\u00a0m before GPS came back.`,
+              `NIS is the squared miss of a fix over its expected spread. The gate rejects above ${shown(f.threshold)}, ` +
+                `and on every seed it rejected all ${shown(f.cleanRejected)} good fixes from ${shown(f.cleanFromS)} to ${shown(f.cleanToS)}\u00a0s.`,
             ),
-            term(
-              "Settling",
-              ` means the position error stays at or below ${shown(f.settleLimitM)}\u00a0m for a full ${shown(f.settleDwellS)}\u00a0s after good GPS returns. In this case neither EKF settled on any seed within the ${shown(f.followUpS)}\u00a0s that were left.`,
-            ),
-            el(
-              "p",
-              {},
-              el("button", { class: "btn", type: "button", onclick: () => open("tour") }, "Walk through this failure"),
-            ),
+            el("button", { class: "btn", type: "button", onclick: () => open("tour") }, "See it in the guided tour"),
           ),
         ],
       }),
@@ -515,35 +545,40 @@ function m2Section(open: (view: ViewId) => void): Section {
 }
 
 function m3Section(): Section {
-  const ten = M3_FACTS.runsPerCondition;
+  const f = M3_FACTS;
+  const ten = f.runsPerCondition;
   return {
     title: "Ten seeds, seven conditions",
     nav: "Stress study (M3)",
+    docs: ["m3_results.md"],
     body: [
-      el(
-        "p",
-        { class: "evidence-lead" },
-        `Study M3 ran both filters on ${shown(ten)} new seeds in seven paired conditions. With a shifted return after an early outage, the gated EKF was worse in all ${shown(ten)} runs. With the same shift after a later outage, it was better in all ${shown(ten)}.`,
+      lead(
+        `When GPS came back shifted, the gated EKF was worse in all ${shown(ten)} runs after an early outage and better in all ${shown(ten)} after a later one.`,
       ),
-      source("m3_results.md", "m3_protocol.md"),
       figure({
         title: "Position error and settling",
-        lead: `Same axis as the chart above. The last column counts how many of ${shown(ten)} runs settled after good GPS returned.`,
-        docs: ["m3_results.md"],
-        body: rangeChart(
-          "Position RMSE and settling by stress condition",
-          M3_STRESS.map((row) => ({
-            label: row.label,
-            about: row.about,
-            rows: (["ekf", "gated"] as const).map((method) => ({
-              method,
-              range: row[method],
-              settled: row.settled && row.settled[method],
+        plain: true,
+        body: [
+          rangeKey(shown(ten), true),
+          ...rangeChart({
+            label: "Position RMSE and settling by stress condition",
+            axis: "Position RMSE, meters, log scale",
+            groups: M3_STRESS.map((row) => ({
+              label: row.label,
+              about: row.about,
+              pattern: row.pattern,
+              rows: (["ekf", "gated"] as const).map((method) => ({
+                method,
+                range: row[method],
+                settled: row.settled && row.settled[method],
+              })),
             })),
-          })),
-          ten,
-        ),
-        note: `Settled does not mean recovered for good: eight runs met the test and still finished more than ${shown(M3_FACTS.notDurableLimitM)}\u00a0m from the truth.`,
+            outOf: ten,
+          }),
+        ],
+        note:
+          `Settled: error at or below ${shown(M2_FACTS.settleLimitM)}\u00a0m for ${shown(M2_FACTS.settleDwellS)}\u00a0s once GPS is good again. ` +
+          `Eight settled runs still finished above ${shown(f.notDurableLimitM)}\u00a0m.`,
         table: table(
           "Whole-run position RMSE in meters, median [lowest, highest] of ten seeds, and settled runs",
           ["Condition", "Basic EKF", "Gated EKF", "Basic settled", "Gated settled"],
@@ -556,11 +591,6 @@ function m3Section(): Section {
           ]),
         ),
       }),
-      el(
-        "p",
-        {},
-        "In the weak-start conditions the robot barely moves before the outage, so the filter learns little about its heading and gyro bias. There, some gated runs failed to settle even though every returning fix was good. A bad fix is one way into this failure, not a requirement for it.",
-      ),
     ],
   };
 }
@@ -569,25 +599,22 @@ function longSection(): Section {
   const f = LONG_FACTS;
   const ellipse = LONG_NEES.map((p) => ({ label: pointName(p), method: "ekf" as const, count: p.inside }));
   return {
-    title: `A ${shown(f.outageS)} second outage with no faults at all`,
+    title: `A ${shown(f.outageS)} second outage, no faulty fixes`,
     nav: "Long outage",
+    docs: ["long_outage_results.md"],
     body: [
-      el(
-        "p",
-        { class: "evidence-lead" },
-        `In this study every GPS fix was good and the simulated noise matched what the filter assumes. Over ${shown(f.seeds)} seeds the filter still became too sure of its position while GPS was off.`,
-      ),
-      source("long_outage_results.md"),
-      term(
-        "NEES",
-        ", normalized estimation error squared, divides the squared error by the uncertainty the filter reports. For a position in two dimensions it should average close to 2, and much larger values mean the filter is overconfident.",
-      ),
+      lead(`Over ${shown(f.seeds)} seeds the basic EKF became too sure of its position while GPS was off.`),
       figure({
-        title: "Overconfidence grows while GPS is off",
-        lead: `Mean position NEES of the basic EKF over ${shown(f.seeds)} seeds.`,
-        docs: ["long_outage_results.md"],
-        body: neesChart(),
-        note: `Dots are the measured times and the line only joins them. The gray range is a guide, not a pass or fail limit: with GPS on, one other time in the report, ${shown(f.neesOnAtS)}\u00a0s, was slightly above it at ${shown(f.neesOn)}. Just before GPS returned, ${shown(f.neesNarrow)} of the mean came from the narrow direction of each run's ellipse and ${shown(f.neesWide)} from the wide one. A long ellipse can still be badly wrong across its short side.`,
+        title: "Mean position NEES",
+        body: [
+          el(
+            "p",
+            { class: "small muted" },
+            "NEES is the squared error over the uncertainty the filter reports: about 2 if that is right, higher if it is overconfident.",
+          ),
+          ...neesChart(),
+        ],
+        note: `The band is only a guide. With GPS on, ${shown(f.neesOnAtS)}\u00a0s came out above it too, at ${shown(f.neesOn)}.`,
         table: table(
           "Mean position NEES and ellipse coverage, basic EKF",
           ["Time", "Mean position NEES", "True position inside ellipse"],
@@ -598,35 +625,22 @@ function longSection(): Section {
         "div",
         { class: "evidence-pair" },
         figure({
-          title: "Was the robot inside the ellipse?",
-          lead: `The filter reports an ellipse meant to hold the true position ${shown(f.ellipseLevel)}% of the time. Basic EKF, one mark per run.`,
-          docs: ["long_outage_results.md"],
+          title: `Robot inside the filter's ${shown(f.ellipseLevel)}% ellipse, basic EKF`,
           body: units(ellipse, "Inside", "Outside"),
         }),
         figure({
-          title: "Did the run settle after GPS returned?",
-          lead: "Same recordings through both filters, one mark per run.",
-          docs: ["long_outage_results.md"],
-          body: [
-            ...units(
-              [
-                { label: IDENTITY.ekf.name, method: "ekf", count: f.settledEkf },
-                { label: IDENTITY.gated.name, method: "gated", count: f.settledGated },
-              ],
-              "Settled",
-              "Did not settle",
-            ),
-            el(
-              "p",
-              {},
-              `Three of the four gated runs that did not settle rejected all ${shown(f.cleanRejected)} good fixes after the outage. The worst ended ${shown(f.finalMaxGated)}\u00a0m away. The worst basic run ended ${shown(f.finalMaxEkf)}\u00a0m away, after having settled.`,
-            ),
-            el(
-              "p",
-              {},
-              `A median hides this. The median RMSE was ${shown(f.medianEkf)}\u00a0m for the basic EKF and ${shown(f.medianGated)}\u00a0m for the gated EKF.`,
-            ),
-          ],
+          title: "Settled after GPS returned",
+          body: units(
+            [
+              { label: IDENTITY.ekf.name, method: "ekf", count: f.settledEkf },
+              { label: IDENTITY.gated.name, method: "gated", count: f.settledGated },
+            ],
+            "Settled",
+            "Did not settle",
+          ),
+          note:
+            `Three of the four that did not settle rejected all ${shown(f.cleanRejected)} good fixes. ` +
+            `Worst final error: ${shown(f.finalMaxEkf)}\u00a0m basic, ${shown(f.finalMaxGated)}\u00a0m gated.`,
         }),
       ),
     ],
@@ -636,37 +650,34 @@ function longSection(): Section {
 function nextSection(): Section {
   const f = FOLLOW_UP;
   const item = (title: string, text: string, ...docs: DocName[]) =>
-    el("li", {}, el("h3", {}, title), el("p", {}, text), source(...docs));
+    el("li", {}, el("h3", {}, title), el("p", {}, text), el("p", { class: "evidence-source small" }, ...docs.map(docLink)));
   return {
-    title: "What was tried next, and where it stopped",
+    title: "What was tried next",
     nav: "Follow-up work",
+    docs: [],
     body: [
-      el(
-        "p",
-        { class: "evidence-lead" },
-        "Later work looked at why the ellipse goes wrong. It was all offline analysis. None of it changed the estimator that this site runs.",
-      ),
+      lead("Offline analysis only. The filter on this site is unchanged."),
       el(
         "ul",
         { class: "evidence-list" },
         item(
-          "A sampled reference for two recordings",
-          `Starting from the filter's own estimate just before the outage, many possible paths were sampled under the same motion model, to check the filter's approximation. Just before GPS returned, the filter's nominal ${shown(f.ellipseLevel)}% ellipse held ${shown(f.massAccepted)}% of those samples in the recording that later accepted GPS, and ${shown(f.massLockout)}% in the one that locked it out. These are shares of samples in two chosen recordings, not success rates.`,
+          "Sampled reference, two chosen recordings",
+          `Just before GPS returned, the ${shown(f.ellipseLevel)}% ellipse held ${shown(f.massAccepted)}% of the sampled positions in one, and ${shown(f.massLockout)}% in the one that then locked out good GPS.`,
           "conditional_reference_results.md",
         ),
         item(
           "One candidate correction",
-          `It brought the average position closer to the reference but left the ellipse too thin. In the lockout recording the ellipse held ${shown(f.candidateMass)}% of the samples, down from ${shown(f.baselineMass)}%. The candidate was not taken to a navigation test.`,
+          `The average came closer, but in the lockout recording that share fell from ${shown(f.baselineMass)}% to ${shown(f.candidateMass)}%. No navigation test followed.`,
           "position_moment_repaired_results.md",
         ),
         item(
-          "Why that candidate loses uncertainty",
-          `In ${shown(f.closureFixtures)} small analytical cases, prediction alone was enough. Where heading was uncertain, ${shown(f.closureSteps)} steps lost ${shown(f.closureLoss)}% of the variance along the direction of travel. This does not say how much of the recorded error comes from the same cause.`,
+          "Why it loses uncertainty",
+          `In small analytical cases with an uncertain heading, ${shown(f.closureSteps)} prediction steps lost ${shown(f.closureLoss)}% of the variance along the path.`,
           "prediction_closure.md",
         ),
         item(
           "Two sampling methods",
-          "Both were tried only on short synthetic sequences. The first ended with a no-go decision and the second was deferred.",
+          "Short synthetic sequences only. The first was a no-go, the second was deferred.",
           "trajectory_mixture_results.md",
           "observed_trajectory_results.md",
         ),
@@ -676,22 +687,21 @@ function nextSection(): Section {
 }
 
 function limitsSection(): Section {
-  const item = (bold: string, text: string) => el("li", {}, el("b", {}, bold), ` ${text}`);
+  const item = (text: string) => el("li", {}, text);
   return {
     title: "What these studies do not show",
-    nav: "What they do not show",
+    nav: "Limits",
     body: [
       el(
         "ul",
         { class: "evidence-limits" },
-        item("That either filter is better in general.", "Each has the lower error in some cases and the higher error in others, and no method is recommended as a default."),
-        item("How a real robot would do.", "Everything is simulated. The wheels never slip and the gyro bias is constant in the fault and stress studies."),
-        item("How often a gate catches bad GPS.", "The rejection counts belong to the faults that were injected here."),
-        item("That a locked-out filter never recovers.", "It did not recover in the time that was simulated."),
-        item("That the reported uncertainty can be trusted.", "The long outage study found the opposite during an outage."),
-        item("That a reset or recovery rule would help.", "None was added or tested."),
+        item("That either filter is better in general. M2 used a single trajectory."),
+        item("How a real robot would do. The simulated wheels never slip."),
+        item("How often a gate catches bad GPS beyond the faults injected here."),
+        item("That a locked-out filter never recovers, only that it did not in the time simulated."),
+        item("That a reset or recovery rule would help. None was tested."),
+        item("Anything new from a rerun. These seeds have been read, so a rerun is a reproduction."),
       ),
-      source("m2_results.md", "m3_results.md", "long_outage_results.md"),
     ],
   };
 }
@@ -699,62 +709,18 @@ function limitsSection(): Section {
 function checkSection(): Section {
   return {
     title: "How this page was checked",
-    nav: "How this was checked",
+    nav: "Checks",
     body: [
       el(
-        "div",
-        { class: "evidence-checks" },
-        el(
-          "div",
-          {},
-          el("h3", {}, "The published numbers"),
-          el(
-            "p",
-            {},
-            "Each number is stored next to the exact line of the report it came from. ",
-            el("code", {}, "npm test"),
-            " opens the reports and fails if a line has changed, or if a table here no longer matches the table there.",
-          ),
-          el("h3", {}, "The live runs"),
-          el(
-            "p",
-            {},
-            "The other views run the project's C++ filter, compiled to WebAssembly so a browser can execute it. ",
-            el("code", {}, "npm run verify"),
-            " feeds the same recordings to that build and to the native program and compares what comes out. It also compares the page's simulator and error measures with the project's Python tools.",
-          ),
-          el(
-            "p",
-            {},
-            "A pass means the browser reproduces the native program on those recordings. It says nothing about whether the filter is accurate. The last digits can differ, because the native build adds numbers in pairs and uses another math library. The script measures those differences, prints them and holds them to a limit. No pass count is printed here, because a typed count can go stale. Run it and read what it says.",
-          ),
-        ),
-        el(
-          "div",
-          {},
-          el("h3", {}, "Run the checks yourself"),
-          el(
-            "p",
-            {},
-            "First build the native program and set up Python as described in the ",
-            el("a", { href: "https://github.com/rzcheng/Navtrace#setup-and-run", target: "_blank", rel: "noopener" }, "project README"),
-            ". Then, from the repository root (the engine step compiles the C++ filter to WebAssembly):",
-          ),
-          el("pre", { class: "evidence-code", tabindex: "0", "aria-label": "Commands" }, "cd web\nnpm ci\nnpm run engine\nnpm test\nnpm run verify"),
-          el("h3", {}, "Live runs are demos"),
-          el(
-            "p",
-            {},
-            "Anything under a ",
-            el("span", { class: "tag-live" }, "Live demo"),
-            " tag was computed a moment ago in your browser. It is there to explain, not to add evidence. Replaying seeds 70001 to 70003 reproduces a study that has already been read. It is not new validation.",
-          ),
-        ),
+        "p",
+        {},
+        "Tests compare each number here with its report, and the browser filter with the native C++ program. A match says nothing about accuracy. Commands: ",
+        el("a", { href: "https://github.com/rzcheng/Navtrace/blob/main/web/README.md", target: "_blank", rel: "noopener" }, "web/README.md"),
       ),
       el(
         "details",
         { class: "evidence-details" },
-        el("summary", {}, "Licenses of the software in this page"),
+        el("summary", { class: "small" }, "Software licenses"),
         el("pre", { class: "evidence-notices", tabindex: "0", "aria-label": "License notices" }, NOTICES),
       ),
     ],
@@ -770,9 +736,9 @@ export function mountEvidence(root: HTMLElement, app: App): Mounted {
   const sections = [m2Section(open), m3Section(), longSection(), nextSection(), limitsSection(), checkSection()];
 
   const smooth = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
-  const blocks = sections.map(({ title, body }, i) => {
+  const blocks = sections.map(({ title, docs, body }, i) => {
     const heading = el("h2", { id: `evidence-section-${i}`, tabindex: "-1" }, title);
-    return el("section", { class: "evidence-section", "aria-labelledby": heading.id }, heading, ...body);
+    return el("section", { class: "evidence-section", "aria-labelledby": heading.id }, el("div", { class: "evidence-head" }, heading, docs ? source(...docs) : null), ...body);
   });
   const jumps = sections.map(({ nav }, i) =>
     el(
@@ -795,34 +761,12 @@ export function mountEvidence(root: HTMLElement, app: App): Mounted {
     el(
       "header",
       { class: "evidence-top" },
+      el("h1", {}, "Published results"),
+      source("m2_results.md", "m3_results.md", "long_outage_results.md"),
       el(
-        "div",
-        { class: "evidence-top-inner" },
-        el(
-          "div",
-          {},
-          el("h1", {}, "What the studies measured"),
-          el(
-            "p",
-            { class: "evidence-intro" },
-            "These results come from the project's own reports, written before this site was built. The filter runs used the native C++ program, and the follow-up analyses were done offline in Python. Nothing in this view is computed in your browser.",
-          ),
-          el("button", { class: "btn btn-primary", type: "button", onclick: () => open("lab") }, "Go to the live demo"),
-        ),
-        el(
-          "div",
-          { class: "evidence-sign" },
-          el("h2", {}, "Before you read the charts"),
-          el(
-            "ul",
-            {},
-            el("li", {}, "All data is synthetic. No real robot was involved."),
-            el("li", {}, `There are few seeds: ${M2_FAILURE.length} in M2, ${shown(M3_FACTS.runsPerCondition)} in the M3 stress study and ${shown(LONG_FACTS.seeds)} in the long outage study. M3 also ran ${shown(M3_FACTS.sanityRuns)} seeds in a short check that is not shown here. A seed fixes the random noise of one recording.`),
-            el("li", {}, "M2 used a single trajectory."),
-            el("li", {}, "Every one of these seeds has been looked at, so running it again is a reproduction and not a new test."),
-          ),
-          source("m2_results.md", "m3_results.md", "long_outage_results.md"),
-        ),
+        "p",
+        {},
+        `Everything is simulated, with few seeds: ${M2_FAILURE.length}, ${shown(M3_FACTS.runsPerCondition)} and ${shown(LONG_FACTS.seeds)}. Nothing here is computed in your browser.`,
       ),
     ),
     el(

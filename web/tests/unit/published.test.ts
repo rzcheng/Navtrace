@@ -104,3 +104,31 @@ describe("published tables", () => {
     ).toEqual(rows.map((cells) => [cells[0], cells[1], cells[2], cells[4]]));
   });
 });
+
+// The drawings beside the case names come from the files the studies ran on.
+describe("fault patterns", () => {
+  interface Scenario {
+    family?: string;
+    outage_us: [number, number] | null;
+    offsets: { start_us: number; end_us: number }[];
+  }
+  const scenarios = (file: string): Scenario[] =>
+    JSON.parse(readFileSync(new URL(`../../../scenarios/${file}`, import.meta.url), "utf8")).scenarios;
+  const drawn = ({ outage_us, offsets }: Scenario) => [
+    ...(outage_us ? [{ kind: "off", fromS: outage_us[0] / 1e6, toS: outage_us[1] / 1e6 }] : []),
+    ...offsets.map((o) => ({ kind: "shifted", fromS: o.start_us / 1e6, toS: o.end_us / 1e6 })),
+  ];
+
+  it("matches the M2 scenarios", () => {
+    expect(M2_RMSE.map((r) => r.pattern.gps)).toEqual(scenarios("gps_faults.json").map(drawn));
+  });
+
+  it("matches the M3 scenarios", () => {
+    const runs = scenarios("consistency.json");
+    expect(M3_STRESS.map((r) => r.pattern.gps)).toEqual(runs.map(drawn));
+    // m3_protocol.md: the robot moves for 0.2 s, then is "stationary through 20 s".
+    expect(M3_STRESS.map((r) => r.pattern.stillS ?? null)).toEqual(
+      runs.map((run) => (run.family === "weak_start" ? [0.2, 20] : null)),
+    );
+  });
+});

@@ -1,4 +1,4 @@
-/* Evidence view: a white report with one strip of road at the top. */
+/* Evidence view: a white report, charts first. */
 
 .evidence {
   --evidence-label: 220px;
@@ -6,49 +6,21 @@
   overflow-wrap: break-word;
 }
 
-/* Road strip: tarmac with a painted edge line. */
 .evidence-top {
-  padding: var(--gap-6) var(--gap-5) calc(var(--gap-6) + 14px);
-  background: linear-gradient(var(--paint), var(--paint)) 0 calc(100% - 10px) / 100% 4px no-repeat var(--tarmac);
-  color: var(--paint);
-}
-.evidence-top-inner {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 460px);
-  gap: var(--gap-6);
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  max-width: 1240px;
+  gap: var(--gap-2) var(--gap-5);
+  max-width: calc(1240px + 2 * var(--gap-5));
   margin: 0 auto;
+  padding: var(--gap-5) var(--gap-5) 0;
 }
-.evidence-intro {
-  max-width: 46ch;
-  margin: var(--gap-4) 0 var(--gap-5);
-  font-size: var(--step-1);
+.evidence-top h1 {
+  font-size: var(--step-3);
 }
-.evidence-top .btn-primary {
-  border-color: var(--signal);
-}
-.evidence-top :focus-visible {
-  outline-color: var(--paint);
-}
-.evidence-sign {
-  padding: var(--gap-5);
-  border-radius: var(--radius);
-  background: var(--paper);
-  color: var(--ink);
-}
-.evidence-sign :focus-visible {
-  outline-color: var(--ekf);
-}
-.evidence-sign h2 {
-  font-size: var(--step-1);
-  letter-spacing: 0;
-}
-.evidence-sign ul {
-  display: grid;
-  gap: var(--gap-2);
-  margin: var(--gap-3) 0 var(--gap-4);
-  padding-left: 1.1em;
+.evidence-top > p:last-child {
+  flex-basis: 100%;
+  color: var(--ink-2);
 }
 
 .evidence-page {
@@ -57,7 +29,7 @@
   gap: var(--gap-6);
   max-width: calc(1240px + 2 * var(--gap-5));
   margin: 0 auto;
-  padding: var(--gap-6) var(--gap-5) 96px;
+  padding: var(--gap-5) var(--gap-5) var(--gap-6);
 }
 .evidence-nav {
   position: sticky;
@@ -87,17 +59,24 @@
 
 .evidence-main {
   display: grid;
-  gap: 72px;
+  gap: 56px;
 }
 .evidence-section {
   display: grid;
   gap: var(--gap-4);
   scroll-margin-top: calc(var(--shell-h, 56px) + 32px);
 }
-.evidence-section > h2:focus-visible {
+.evidence-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-2) var(--gap-5);
+}
+.evidence-head h2:focus-visible {
   outline-offset: 6px;
 }
 .evidence-lead {
+  max-width: 76ch;
   font-size: var(--step-1);
 }
 .evidence-source {
@@ -113,11 +92,6 @@
   min-height: 28px;
   overflow-wrap: anywhere;
 }
-.evidence-term dfn {
-  font-style: normal;
-  font-weight: 700;
-}
-
 .evidence-figure {
   display: grid;
   align-content: start;
@@ -126,21 +100,30 @@
   padding-top: var(--gap-4);
   border-top: 2px solid var(--ink);
 }
-.evidence-figure figcaption {
-  display: grid;
-  gap: var(--gap-1);
+.evidence-figure-plain {
+  position: relative;
+  gap: var(--gap-3);
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
 .evidence-figure h3 {
   font-size: var(--step-2);
   font-weight: 800;
   line-height: 1.2;
 }
-.evidence-figure figcaption .evidence-source {
-  margin-top: var(--gap-1);
+.evidence-figure > p {
+  max-width: 100ch;
 }
-.evidence-prose {
-  display: grid;
-  gap: var(--gap-3);
+.evidence-figure > .evidence-details {
+  margin-top: calc(-1 * var(--gap-2));
+}
+.evidence-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-3) var(--gap-5);
 }
 .evidence-readout {
   max-width: none;
@@ -257,10 +240,78 @@
 .evidence-case {
   display: grid;
   align-content: start;
-  gap: 2px;
-  padding-right: var(--gap-4);
+  gap: var(--gap-2);
+  padding-right: var(--gap-5);
   line-height: 1.3;
 }
+/* GPS over the 60 s run, drawn like a road with a closed stretch. */
+.evidence-gps {
+  position: relative;
+  display: block;
+  height: 18px;
+}
+.evidence-gps i {
+  position: absolute;
+}
+.evidence-gps-good {
+  top: 9px;
+  height: 2px;
+  background: var(--ink);
+}
+.evidence-gps-off {
+  top: 4px;
+  height: 12px;
+  border: 1.5px solid var(--ink);
+  border-radius: 2px;
+  background: repeating-linear-gradient(135deg, var(--line-strong) 0 2px, var(--paper) 2px 6px);
+}
+.evidence-gps-shifted {
+  top: 0;
+  min-width: 4px;
+  height: 11px;
+  border: 2px solid var(--ink);
+  border-bottom: 0;
+}
+.evidence-gps-still {
+  top: 14px;
+  height: 4px;
+  background: var(--ink-3);
+}
+.evidence-gps-key {
+  flex: none;
+  width: 28px;
+}
+.evidence-gps-key i {
+  inset-inline: 0;
+}
+.evidence-gps-key .evidence-gps-shifted {
+  inset-inline: 7px;
+}
+.evidence-gps-key .evidence-gps-still {
+  top: 7px;
+}
+.evidence-key-range {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 18px;
+  --c: var(--ink);
+}
+.evidence-key-range .evidence-span {
+  inset-inline: 2px;
+}
+.evidence-key-range .evidence-mark {
+  left: 40%;
+}
+.evidence-clock {
+  position: absolute;
+  top: 0;
+  left: calc(-1 * var(--evidence-label));
+  display: flex;
+  justify-content: space-between;
+  width: calc(var(--evidence-label) - var(--gap-5));
+}
+
 .evidence-option {
   position: relative;
   min-height: 26px;
@@ -329,6 +380,7 @@
   white-space: nowrap;
 }
 .evidence-ticks {
+  position: relative;
   color: var(--ink-2);
 }
 .evidence-ticks-top .evidence-plot span {
@@ -351,9 +403,6 @@
 }
 .evidence-gate-head {
   border-top: 0;
-}
-.evidence-gate-head span {
-  display: grid;
 }
 .evidence-share {
   display: grid;
@@ -532,49 +581,31 @@
 /* Text sections */
 .evidence-list {
   display: grid;
-  gap: var(--gap-5);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .evidence-list li {
   display: grid;
-  gap: var(--gap-1);
-  padding-top: var(--gap-4);
+  grid-template-columns: var(--evidence-label) minmax(0, 1fr) 300px;
+  gap: var(--gap-1) var(--gap-5);
+  align-items: start;
+  padding: var(--gap-3) 0;
   border-top: 1px solid var(--line);
+}
+.evidence-list h3 {
+  font-size: var(--step-0);
+  line-height: 1.5;
+}
+.evidence-list .evidence-source {
+  gap: 0 var(--gap-3);
 }
 .evidence-limits {
   display: grid;
-  gap: var(--gap-3);
-  max-width: 72ch;
+  gap: var(--gap-2);
+  max-width: 76ch;
   margin: 0;
   padding-left: 1.2em;
-  font-size: var(--step-1);
-}
-.evidence-checks {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--gap-6);
-}
-.evidence-checks > div {
-  display: grid;
-  align-content: start;
-  gap: var(--gap-3);
-}
-.evidence-checks h3:not(:first-child) {
-  margin-top: var(--gap-3);
-}
-.evidence code {
-  font-weight: 500;
-}
-.evidence-code {
-  margin: 0;
-  padding: var(--gap-4);
-  overflow-x: auto;
-  border-radius: var(--radius);
-  background: var(--tarmac);
-  color: var(--paint);
-  font: 500 var(--step-0) / 1.7 var(--mono);
 }
 .evidence-notices {
   max-height: 320px;
@@ -600,9 +631,8 @@
   .evidence {
     --evidence-label: 0px;
   }
-  .evidence-top-inner,
   .evidence-pair,
-  .evidence-checks {
+  .evidence-list li {
     grid-template-columns: minmax(0, 1fr);
   }
   .evidence-range-head,
@@ -615,26 +645,37 @@
     grid-template-columns: minmax(0, 1fr);
     gap: var(--gap-2);
   }
+  .evidence-case {
+    grid-template-columns: minmax(0, 1fr) 120px;
+    align-items: center;
+    padding-right: 0;
+  }
+  .evidence-clock {
+    display: none;
+  }
   /* The words cover the dashed line where it passes behind them. */
   .evidence-case > * {
     position: relative;
     z-index: 2;
+    background: var(--paper);
+  }
+  .evidence-case > b {
     justify-self: start;
     padding-right: var(--gap-1);
-    background: var(--paper);
   }
   .evidence-gate-head {
     display: none;
   }
   .evidence-gate-row {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--gap-2);
+    gap: var(--gap-1);
     padding: var(--gap-3) 0;
+  }
+  .evidence-share {
+    grid-template-columns: 48px minmax(0, 1fr) 84px;
   }
   .evidence-share-name {
     display: block;
-    grid-column: 1 / -1;
-    margin-bottom: calc(-1 * var(--gap-2));
   }
 }
 
