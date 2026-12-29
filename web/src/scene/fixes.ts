@@ -11,15 +11,16 @@ import {
   Vector3,
 } from "three";
 import type { MethodId, RunResult } from "../core/contract.ts";
-import { DURATION_US, GPS_STATUS } from "../core/contract.ts";
+import { DURATION_US, GPS_STATUS, GRID_STEP_US } from "../core/contract.ts";
 import { covarianceEllipse } from "../core/ellipse.ts";
 import { GPS_STEP_US } from "../core/scenario.ts";
 import { IDENTITY } from "../ui/identity.ts";
 import type { FrameContext, LayerOptions, SceneLayer } from "./layer.ts";
 import { toScene } from "./layer.ts";
-import { lastAtOrBefore, watchedFilter } from "./robot-gps.ts";
-import type { Placed } from "./robot-label.ts";
-import { HEIGHT, Label, overlap } from "./robot-label.ts";
+import { isSpike, lastAtOrBefore, watchedFilter } from "./robot-gps.ts";
+import { freeArea, HEIGHT, Label, labelFrame, toPane } from "./robot-label.ts";
+import type { Board, Box } from "./sign-layout.ts";
+import { isClear } from "./sign-layout.ts";
 
 const MAX_FIXES = DURATION_US / GPS_STEP_US + 1;
 
@@ -38,29 +39,37 @@ const SHOW_S = 0.8;
 const GATE_PERIOD_M = 0.45;
 const GATE_PAINTED = 0.25;
 const GATE_DASHES = { min: 28, max: 320 };
-/** From the gate to its sign, and from the sign's middle to the pane edge. */
+/** From the gate to its sign, and the furthest that sign may be from its filter. */
 const SIGN_GAP_PX = 9;
-const SIGN_EDGE_PX = 20;
+const SIGN_REACH_PX = 190;
+/** Smaller gates, and panes narrower than this, have no room for the sign. */
+const GATE_MIN_PX = 20;
+const GATE_PANE_PX = 480;
+/** How long a spike stays tied to where the robot really was, in recording time. */
+const SPIKE_S = 3;
+/** Dash and gap of that line, in CSS pixels, and the most dashes it gets. */
+const SPIKE_DASH_PX = { on: 7, off: 5, most: 90 };
 /** Just above the painted paths. */
 const LINE_Y = 0.06;
 
 /** Shape of one mark. The numbers are read by the shader below. */
 const MARK = { received: 0, accepted: 1, rejected: 2, removed: 3 } as const;
 
-/** GPS fixes: accepted, rejected, offset and missing. The gate's sign avoids `signs`. */
-export function createFixes(options: LayerOptions, signs: Placed): SceneLayer {
+/** GPS fixes: accepted, rejected, offset and missing. Their signs keep clear of the board. */
+export function createFixes(options: LayerOptions, board: Board): SceneLayer {
   const object = new Group();
   object.name = "fixes";
   object.visible = false;
   const marks = new Marks();
-  const lines = new Lines(GATE_DASHES.max + 3);
+  const lines = new Lines(GATE_DASHES.max + SPIKE_DASH_PX.most + 3);
   const gateLabel = new Label(40);
-  object.add(marks.mesh, lines.mesh, gateLabel.sprite);
+  gateLabel.line = IDENTITY.gated.onTarmac;
+  const spikeLabel = new Label(45);
+  spikeLabel.draw([{ text: "GPS says here", fill: CASING, ink: "#ffffff" }]);
+  object.add(marks.mesh, lines.mesh, gateLabel.object, spikeLabel.object);
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const labelAt = new Vector3();
-  const labelTarget = new Vector3();
-  const onScreen = new Vector3();
+  const point = new Vector3();
   let result: RunResult | null = null;
   let shownFor: MethodId | null | undefined;
   let labelThreshold = NaN;
@@ -68,18 +77,20 @@ export function createFixes(options: LayerOptions, signs: Placed): SceneLayer {
 
   document.fonts.ready.then(
     () => {
-      if (!disposed && Number.isFinite(labelThreshold)) gateLabel.draw();
+      if (disposed) return;
+      spikeLabel.draw();
+      if (Number.isFinite(labelThreshold)) gateLabel.draw();
     },
     () => undefined, // The fallback font is already on the sign.
   );
 
-  /** What the watched filter did with its newest fix. */
-  const drawDecision = (run: RunResult, watched: MethodId, frame: FrameContext, nowUs: number) => {
+  /** What the watched filter did with its newest fix. True when the gate got its sign. */
+  const drawDecision = (run: RunResult, watched: MethodId, frame: FrameContext, nowUs: number): boolean => {
     const { gps } = run.methods[watched].run;
     const i = lastAtOrBefore(gps.count, (k) => gps.tUs[k]!, nowUs);
-    if (i < 0) return;
+    if (i < 0) return false;
     const ageS = Math.max(0, (nowUs - gps.tUs[i]!) / 1e6);
-    if (ageS >= SHOW_S) return;
+    if (ageS >= SHOW_S) return false;
     const alpha = Math.min(1, (SHOW_S - ageS) / 0.3);
 
     // The residual r = z - Hx runs from the predicted position to the fix.
@@ -104,49 +115,94 @@ export function createFixes(options: LayerOptions, signs: Placed): SceneLayer {
     }
 
     const threshold = gps.threshold[i]!;
-    if (watched !== "gated" || !Number.isFinite(threshold)) return;
+    if (watched !== "gated" || !Number.isFinite(threshold)) return false;
     // Fixes inside r' S^-1 r = threshold are accepted, so this is the gate.
     const { major, minor, angle } = covarianceEllipse(gps.s00[i]!, gps.s01[i]!, gps.s11[i]!, threshold);
     const outline = ellipseDashes(px, py, major, minor, angle);
     const style = { width: 1.5, alpha: 0.6 * alpha, casing: 0.5 * alpha };
     for (let k = 0; k < outline.length; k += 2) lines.add(outline[k]!, outline[k + 1]!, IDENTITY.gated.onTarmac, style);
     // While driving, the sign is worth its space only when the gate shut.
-    if (rejected || !frame.state.playing) placeGateLabel(threshold, outline, alpha, frame);
+    if (!rejected && frame.state.playing) return false;
+    return placeGateLabel(threshold, [px, py], outline, alpha, frame);
   };
 
-  const placeGateLabel = (threshold: number, outline: readonly Point[], alpha: number, frame: FrameContext) => {
-    const { camera, width, height, insets, dt, state } = frame;
+  /** Ties a fresh spike to where the robot really was. Drawing only: no filter sees this. */
+  const drawSpike = ({ recording: { fixes, spec, truth } }: RunResult, frame: FrameContext, nowUs: number) => {
+    const spike = spec.offsets.findLast((o) => isSpike(o) && o.startUs <= nowUs);
+    const fix = spike && fixes[lastAtOrBefore(fixes.length, (i) => fixes[i]!.tUs, spike.endUs - 1)];
+    const ageS = fix?.kind === "offset" ? Math.max(0, (nowUs - fix.tUs) / 1e6) : Infinity;
+    if (!fix || ageS >= SPIKE_S) return spikeLabel.hide();
+    const alpha = Math.min(1, (SPIKE_S - ageS) / 0.4);
+
+    const k = fix.tUs / GRID_STEP_US;
+    const [x, y] = [truth.px[k]!, truth.py[k]!];
+    const [dx, dy] = [fix.x - x, fix.y - y];
+    const length = Math.hypot(dx, dy);
+    const at = (along: number) => toScene(x + (dx * along) / length, y + (dy * along) / length, LINE_Y);
+    const end = length - marks.reachAt(fix.tUs, ageS, frame) * 0.6;
+    const px = metersPerPx(point.set(...at(length / 2)), frame);
+    const pitch = Math.max((SPIKE_DASH_PX.on + SPIKE_DASH_PX.off) * px, end / SPIKE_DASH_PX.most);
+    const dash = (pitch * SPIKE_DASH_PX.on) / (SPIKE_DASH_PX.on + SPIKE_DASH_PX.off);
+    const style = { width: 1.5, alpha: 0.6 * alpha, casing: 0 };
+    for (let s = 0; s < end; s += pitch) lines.add(at(s), at(Math.min(end, s + dash)), PAINT, style);
+
+    const middle = toPane(point.set(...toScene(fix.x, fix.y, LINE_Y)), frame);
+    const r = SPIKE_MARK_PX / 2;
+    const box = middle && { left: middle.x - r, right: middle.x + r, top: middle.y - r, bottom: middle.y + r };
+    if (box) board.markers.push(box);
+    spikeLabel.place(point, box, "above", labelFrame(frame, !reducedMotion.matches), board);
+    spikeLabel.dim(alpha);
+  };
+
+  /**
+   * Hangs the sign on the part of the outline nearest the filter that the gate
+   * belongs to. It comes last, so where nothing is free it is left out.
+   */
+  const placeGateLabel = (
+    threshold: number,
+    center: readonly [number, number],
+    outline: readonly Point[],
+    alpha: number,
+    frame: FrameContext,
+  ): boolean => {
+    if (frame.width < GATE_PANE_PX) return false;
     if (threshold !== labelThreshold) {
       labelThreshold = threshold;
       // Chi-square with 2 degrees of freedom: probability inside is 1 - exp(-t / 2).
       const percent = Number((100 * (1 - Math.exp(-threshold / 2))).toFixed(1));
-      gateLabel.draw([{ text: `Gate, nominal ${percent}%`, fill: CASING, ink: "#ffffff" }]);
+      gateLabel.draw([{ text: `${IDENTITY.gated.name} gate, nominal ${percent}%`, fill: CASING, ink: "#ffffff" }]);
     }
-    // Hang the sign on the right-hand end of the outline as seen on screen, or
-    // on the part nearest to that end which is in view and clear of other signs.
-    const room = gateLabel.widthPx + 2 * SIGN_GAP_PX;
-    let [first, last, best] = [Infinity, -Infinity, -Infinity];
+    const free = freeArea(frame);
+    const width = gateLabel.widthPx;
+    const from = toPane(point.set(...toScene(...center, LINE_Y)), frame);
+    if (!from) return false;
+    let best: Box | null = null;
+    let nearest = SIGN_REACH_PX;
+    let radius = 0;
     for (const p of outline) {
-      onScreen.set(...p).project(camera);
-      const x = ((onScreen.x + 1) / 2) * width;
-      const y = ((1 - onScreen.y) / 2) * height;
-      if (Math.abs(onScreen.z) > 1 || x < insets.left || x > width - insets.right - room) continue;
-      if (y < insets.top + SIGN_EDGE_PX || y > height - insets.bottom - SIGN_EDGE_PX) continue;
-      first = Math.min(first, x);
-      last = Math.max(last, x);
-      if (x <= best) continue;
-      const left = x + SIGN_GAP_PX;
-      const box = { left, right: left + gateLabel.widthPx, top: y - HEIGHT / 2, bottom: y + HEIGHT / 2 };
-      if (signs.some((sign) => overlap(box, sign) > 0)) continue;
-      best = x;
-      labelTarget.set(...p);
+      const at = toPane(point.set(...p), frame);
+      if (!at) continue;
+      radius = Math.max(radius, Math.hypot(at.x - from.x, at.y - from.y));
+      for (const [left, top] of [
+        [at.x + SIGN_GAP_PX, at.y - HEIGHT / 2],
+        [at.x - SIGN_GAP_PX - width, at.y - HEIGHT / 2],
+        [at.x - width / 2, at.y - SIGN_GAP_PX - HEIGHT],
+        [at.x - width / 2, at.y + SIGN_GAP_PX],
+      ] as const) {
+        const reach = Math.hypot(left + width / 2 - from.x, top + HEIGHT / 2 - from.y);
+        if (reach >= nearest || left < free.left || top < free.top) continue;
+        const box = { left, top, right: left + width, bottom: top + HEIGHT };
+        if (box.right > free.right || box.bottom > free.bottom || !isClear(box, board)) continue;
+        nearest = reach;
+        best = box;
+      }
     }
-    // Too small, or not in view at all.
-    if (last - first < 70 || best === -Infinity || width < 480) return;
-    const glide = state.playing && !reducedMotion.matches && labelAt.distanceTo(labelTarget) < 3;
-    labelAt.lerp(labelTarget, glide ? 1 - Math.exp(-8 * dt) : 1);
-    gateLabel.place(labelAt, "right", SIGN_GAP_PX, frame, signs);
-    gateLabel.sprite.material.opacity *= alpha;
+    if (!best || radius < GATE_MIN_PX) return false;
+    board.signs.push(best);
+    point.set(...toScene(...center, LINE_Y));
+    gateLabel.put(point, best, null, labelFrame(frame, !reducedMotion.matches));
+    gateLabel.dim(alpha);
+    return true;
   };
 
   return {
@@ -175,8 +231,9 @@ export function createFixes(options: LayerOptions, signs: Placed): SceneLayer {
       // Half a microsecond of slack absorbs rounding from seconds.
       const nowUs = timeS * 1e6 + 0.5;
       lines.begin();
-      gateLabel.sprite.visible = false;
-      if (watched && watched !== "dr" && state.visible[watched]) drawDecision(result, watched, frame, nowUs);
+      drawSpike(result, frame, nowUs);
+      const decides = watched && watched !== "dr" && state.visible[watched];
+      if (!decides || !drawDecision(result, watched, frame, nowUs)) gateLabel.hide();
       lines.finish(frame);
     },
 
@@ -186,6 +243,7 @@ export function createFixes(options: LayerOptions, signs: Placed): SceneLayer {
       marks.dispose();
       lines.dispose();
       gateLabel.dispose();
+      spikeLabel.dispose();
     },
   };
 }
@@ -248,6 +306,10 @@ const METERS_PER_PX = /* glsl */ `
 
 const MARK_RADIUS_M = 0.25;
 const MARK_MIN_PX = 4;
+/** A spike is a single fix, so its mark is at least this wide in the far views. */
+const SPIKE_MARK_PX = 22;
+/** Width of a cross in mark radii. */
+const CROSS_WIDTH = 1.9;
 /** Distant crosses are drawn this much larger, so a rejection never gets lost. */
 const MARK_REJECTED_SCALE = 1.3;
 /** Marks older than this lose their dot, except up close. */
@@ -264,11 +326,14 @@ class Marks {
   readonly mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>;
   private readonly at = new InstancedBufferAttribute(new Float32Array(3 * MAX_FIXES), 3);
   private readonly shape = new InstancedBufferAttribute(new Float32Array(3 * MAX_FIXES), 3);
+  /** Smallest radius on screen, in CSS pixels. */
+  private readonly least = new InstancedBufferAttribute(new Float32Array(MAX_FIXES), 1);
 
   constructor() {
     const geometry = instancedSquare();
     geometry.setAttribute("aAt", this.at);
     geometry.setAttribute("aShape", this.shape);
+    geometry.setAttribute("aLeast", this.least);
     const material = new ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -277,7 +342,7 @@ class Marks {
         uTime: { value: 0 },
         uHeight: { value: 1 },
         uMotion: { value: 1 },
-        uDots: { value: 1 },
+        uClose: { value: 1 },
         uPaint: { value: new Color(PAINT) },
         uWorn: { value: new Color(WORN_PAINT) },
         uRejected: { value: new Color(REJECTED) },
@@ -306,27 +371,30 @@ class Marks {
       const offset = kind === "offset" ? spec.offsets.find((o) => o.startUs <= tUs && tUs < o.endUs) : undefined;
       const size = offset ? Math.hypot(offset.dx, offset.dy) : 0;
       this.at.setXYZ(i, x, y, tUs / 1e6);
+      const usual = MARK_MIN_PX * (mark === MARK.rejected ? MARK_REJECTED_SCALE : 1);
+      this.least.setX(i, offset && isSpike(offset) ? SPIKE_MARK_PX / CROSS_WIDTH : usual);
       // The arrow points back to where the fix would have been without the fault.
       this.shape.setXYZ(i, mark, size > 0 ? -offset!.dx / size : 0, size > 0 ? -offset!.dy / size : 0);
     });
-    this.at.needsUpdate = this.shape.needsUpdate = true;
+    this.at.needsUpdate = this.shape.needsUpdate = this.least.needsUpdate = true;
     this.mesh.geometry.instanceCount = fixes.length;
   }
 
   setFrame({ timeS, height, state }: FrameContext, moving: boolean): void {
-    const { uTime, uHeight, uMotion, uDots } = this.mesh.material.uniforms;
+    const { uTime, uHeight, uMotion, uClose } = this.mesh.material.uniforms;
     uTime!.value = timeS;
     uHeight!.value = Math.max(1, height);
     uMotion!.value = moving ? 1 : 0;
-    uDots!.value = state.camera === "chase" ? 1 : 0;
+    uClose!.value = state.camera === "chase" ? 1 : 0;
   }
 
   /** Clear distance to keep from the middle of the fix at tUs, in meters. */
   reachAt(tUs: number, ageS: number, frame: FrameContext): number {
     const i = Math.round(tUs / GPS_STEP_US);
     const point = new Vector3(...toScene(this.at.getX(i), this.at.getY(i)));
-    const large = this.shape.getX(i) === MARK.rejected ? MARK_REJECTED_SCALE : 1;
-    const radius = Math.max(MARK_RADIUS_M, large * MARK_MIN_PX * metersPerPx(point, frame));
+    const close = frame.state.camera === "chase";
+    const least = close ? Math.min(this.least.getX(i), MARK_MIN_PX * MARK_REJECTED_SCALE) : this.least.getX(i);
+    const radius = Math.max(MARK_RADIUS_M, least * metersPerPx(point, frame));
     const pointer = Math.hypot(this.shape.getY(i), this.shape.getZ(i)) > 0.5;
     const fresh = Math.max(0, 1 - ageS / SETTLE_S);
     return (pointer ? 2.35 : 1.4) * radius * (1 + LAND_GROWTH * this.mesh.material.uniforms.uMotion!.value * fresh * fresh);
@@ -341,8 +409,10 @@ class Marks {
 const MARK_VERTEX = /* glsl */ `
   attribute vec3 aAt;
   attribute vec3 aShape;
+  attribute float aLeast;
   uniform float uTime;
   uniform float uMotion;
+  uniform float uClose;
   varying vec2 vPoint;
   varying float vAge;
   varying vec3 vShape;
@@ -357,8 +427,8 @@ const MARK_VERTEX = /* glsl */ `
       return;
     }
     vec4 center = viewMatrix * modelMatrix * vec4(aAt.x, 0.05, -aAt.y, 1.0);
-    bool plain = aShape.x < 1.5 || aShape.x > 2.5;
-    float radius = max(${MARK_RADIUS_M}, (plain ? 1.0 : ${MARK_REJECTED_SCALE}) * ${MARK_MIN_PX.toFixed(1)} * metersPerPx(center.z));
+    float least = uClose > 0.5 ? min(aLeast, ${(MARK_MIN_PX * MARK_REJECTED_SCALE).toFixed(2)}) : aLeast;
+    float radius = max(${MARK_RADIUS_M}, least * metersPerPx(center.z));
     float fresh = max(0.0, 1.0 - vAge / ${SETTLE_S});
     radius *= 1.0 + ${LAND_GROWTH} * uMotion * fresh * fresh;
     vec2 ground = aAt.xy + vPoint * radius;
@@ -371,7 +441,7 @@ const MARK_FRAGMENT = /* glsl */ `
   uniform vec3 uWorn;
   uniform vec3 uRejected;
   uniform vec3 uCasing;
-  uniform float uDots;
+  uniform float uClose;
   varying vec2 vPoint;
   varying float vAge;
   varying vec3 vShape;
@@ -395,7 +465,7 @@ const MARK_FRAGMENT = /* glsl */ `
     } else if (vShape.x < 1.5) {
       // Accepted: a ring, with a dot while it is new or seen up close.
       d = abs(r - 0.85) - 0.15;
-      if (uDots > 0.5 || vAge < ${DOT_S.toFixed(1)}) d = min(d, r - 0.34);
+      if (uClose > 0.5 || vAge < ${DOT_S.toFixed(1)}) d = min(d, r - 0.34);
     } else if (vShape.x < 2.5) {
       // Rejected: a cross.
       vec2 q = vec2(p.x + p.y, p.y - p.x) * 0.70711;

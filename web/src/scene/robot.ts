@@ -1,4 +1,5 @@
 import { Group, Vector3 } from "three";
+import type { Object3D } from "three";
 import type { MethodId, RunResult } from "../core/contract.ts";
 import { DURATION_US, GRID_SIZE, GRID_STEP_US } from "../core/contract.ts";
 import { IDENTITY } from "../ui/identity.ts";
@@ -6,20 +7,25 @@ import type { FrameContext, LayerOptions, SceneLayer } from "./layer.ts";
 import { toScene } from "./layer.ts";
 import { reportGps } from "./robot-gps.ts";
 import type { GpsState } from "./robot-gps.ts";
-import { estimateSections, FONT, Label, robotSections } from "./robot-label.ts";
-import type { Placed } from "./robot-label.ts";
-import { EstimateMarker } from "./robot-marker.ts";
+import { estimateSections, FONT, Label, labelFrame, robotSections, toPane } from "./robot-label.ts";
+import { EstimateMarker, ROBOT_POINTS, ROBOT_TOP } from "./robot-marker.ts";
 import { ROBOT_SCALE, RobotModel } from "./robot-model.ts";
+import type { Board, Box } from "./sign-layout.ts";
 
 export { ROBOT_SCALE };
 
 /** Innermost chevron first. */
 const NESTING: readonly MethodId[] = ["gated", "ekf", "dr"];
 
-/** The robot's sign sits this far up the screen, clear of the GPS symbols. */
-const ROBOT_LABEL_M = 1.95;
-/** Estimate signs sit on the ground this far toward the viewer, in meters. */
-const LABEL_REACH_M = 1.6;
+/**
+ * An estimate drawn closer than this to one that is already named goes without
+ * a sign, because the markers are nested and the sign would point at both.
+ * Two distances keep the sign from flickering in between, in CSS pixels.
+ */
+const TOGETHER_PX = { hide: 20, show: 30 };
+/** Signs point at the middle of the body, this far above the ground. */
+const BODY_M = 0.5;
+const TRUTH_POINTS = [...ROBOT_POINTS, ROBOT_TOP];
 
 const wrap = (angle: number) => angle - 2 * Math.PI * Math.floor((angle + Math.PI) / (2 * Math.PI));
 
@@ -41,22 +47,45 @@ function odometer({ recording: { truth } }: RunResult): { distance: Float64Array
   return { distance, heading };
 }
 
+/** The box around an object on screen, or null when it reaches behind the camera. */
+function boxOf(object: Object3D, points: readonly Vector3[], frame: FrameContext): Box | null {
+  object.updateMatrixWorld();
+  const box: Box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+  for (const point of points) {
+    const at = toPane(corner.copy(point).applyMatrix4(object.matrixWorld), frame);
+    if (!at) return null;
+    box.left = Math.min(box.left, at.x);
+    box.right = Math.max(box.right, at.x);
+    box.top = Math.min(box.top, at.y);
+    box.bottom = Math.max(box.bottom, at.y);
+  }
+  return box;
+}
+const corner = new Vector3();
+
+/** Distance between the middles of two boxes. */
+const apart = (a: Box, b: Box) =>
+  Math.hypot((a.left + a.right - b.left - b.right) / 2, (a.top + a.bottom - b.top - b.bottom) / 2);
+
 /**
  * The robot at its true pose, plus a marker for each estimate. Every update
- * starts the pane's list of signs again and adds the ones placed here.
+ * starts the pane's board again and adds the markers and signs drawn here.
  */
-export function createRobots(options: LayerOptions, signs: Placed): SceneLayer {
+export function createRobots(options: LayerOptions, board: Board): SceneLayer {
   const object = new Group();
   const robot = new RobotModel();
+  // The model is drawn larger than its own units, so its outline hangs on this.
+  const robotPose = new Group();
   const robotLabel = new Label(60);
   const markers = NESTING.filter((id) => options.methods.includes(id)).map((id, slot) => {
     const marker = new EstimateMarker(id, slot);
     const label = new Label(50 - slot);
     label.draw(estimateSections(IDENTITY[id].name, IDENTITY[id].onTarmac, null));
-    return { id, marker, label, verdict: null as GpsState | null };
+    label.line = IDENTITY[id].onTarmac;
+    return { id, marker, label, verdict: null as GpsState | null, box: null as Box | null, named: false };
   });
-  object.add(robot.object, robotLabel.sprite);
-  for (const { marker, label } of markers) object.add(marker.object, label.sprite);
+  object.add(robot.object, robotLabel.object);
+  for (const { marker, label } of markers) object.add(marker.object, label.object);
   object.visible = false;
 
   let result: RunResult | null = null;
@@ -66,8 +95,6 @@ export function createRobots(options: LayerOptions, signs: Placed): SceneLayer {
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const truthAt = new Vector3();
   const point = new Vector3();
-  const screenUp = new Vector3();
-  const towardViewer = new Vector3();
 
   // The signs are drawn on a canvas, so repaint them once Overpass is ready.
   // Without sample text the browser tests a space and fetches every subset.
@@ -91,13 +118,9 @@ export function createRobots(options: LayerOptions, signs: Placed): SceneLayer {
 
     update(frame: FrameContext) {
       const { state, timeS, camera } = frame;
-      signs.length = 0;
+      board.markers.length = board.signs.length = 0;
       if (!result || !wheels) return;
       camera.updateMatrixWorld();
-      camera.matrixWorld.extractBasis(point, screenUp, towardViewer);
-      // Either vector can be vertical, but their ground parts never cancel
-      // while the camera looks level or down.
-      towardViewer.sub(screenUp).setY(0).setLength(LABEL_REACH_M);
 
       // Blend neighbouring grid samples so slow playback stays smooth.
       const at = Math.min(DURATION_US, Math.max(0, timeS * 1e6)) / GRID_STEP_US;
@@ -110,12 +133,14 @@ export function createRobots(options: LayerOptions, signs: Placed): SceneLayer {
       const showTruth = state.visible.truth;
       truthAt.set(...toScene(mix(truth.px), mix(truth.py)));
       robot.object.visible = showTruth;
-      robotLabel.sprite.visible = showTruth;
       const gps = reportGps(result, state.followed, options.methods, state.visible, timeS);
+      let truthBox: Box | null = null;
       if (showTruth) {
-        robot.object.position.copy(truthAt);
+        robotPose.position.copy(truthAt);
         // Scene y is up and scene z is south, so yaw keeps its sign.
-        robot.object.rotation.y = mixAngle(truth.yaw);
+        robotPose.rotation.y = mixAngle(truth.yaw);
+        robot.object.position.copy(robotPose.position);
+        robot.object.quaternion.copy(robotPose.quaternion);
         robot.roll(mix(wheels.distance), mix(wheels.heading));
 
         robot.showGps(gps.robot, timeS, !reducedMotion.matches, camera);
@@ -123,22 +148,17 @@ export function createRobots(options: LayerOptions, signs: Placed): SceneLayer {
           shownGps = gps.robot.state;
           robotLabel.draw(robotSections(IDENTITY.truth.name, shownGps));
         }
-        point.copy(truthAt).addScaledVector(screenUp, ROBOT_LABEL_M);
-        point.y += 0.55;
-        robotLabel.place(point, "above", 4, frame, signs);
+        truthBox = boxOf(robotPose, TRUTH_POINTS, frame);
+        if (truthBox) board.markers.push(truthBox);
       }
 
-      // The followed estimate keeps its sign when several crowd together.
-      const ordered = [...markers].sort((a, b) => Number(b.id === state.followed) - Number(a.id === state.followed));
-      for (const [rank, each] of ordered.entries()) {
+      for (const each of markers) {
         const { id, marker, label } = each;
         const { run } = result.methods[id];
         const [x, y, yaw] = [mix(run.px), mix(run.py), mixAngle(run.yaw)];
-        const visible = state.visible[id] && Number.isFinite(x + y + yaw);
-        marker.object.visible = visible;
-        label.sprite.visible = visible;
-        label.sprite.renderOrder = 50 - rank;
-        if (!visible) continue;
+        marker.object.visible = state.visible[id] && Number.isFinite(x + y + yaw);
+        each.box = null;
+        if (!marker.object.visible) continue;
         const verdict = gps.verdicts.get(id) ?? null;
         if (verdict !== each.verdict) {
           each.verdict = verdict;
@@ -149,8 +169,30 @@ export function createRobots(options: LayerOptions, signs: Placed): SceneLayer {
         // A clear body on top of the real robot is only clutter, so it appears
         // as the estimate moves away from the truth.
         marker.setGhost(showTruth ? smoothstep(0.3, 1.6, marker.object.position.distanceTo(truthAt)) : 1);
-        const { position } = marker.object;
-        label.place(point.copy(position).add(towardViewer), "below", 4, frame, signs);
+        each.box = boxOf(marker.object, marker.outline, frame);
+        if (each.box) board.markers.push(each.box);
+      }
+
+      // Signs come after every marker is known, the real robot's first and then
+      // the followed estimate's, so those get the nearest spots.
+      const signs = labelFrame(frame, !reducedMotion.matches);
+      if (showTruth) robotLabel.place(point.copy(truthAt).setY(BODY_M), truthBox, "above", signs, board);
+      else robotLabel.hide();
+      const ordered = [...markers].sort((a, b) => Number(b.id === state.followed) - Number(a.id === state.followed));
+      const named: Box[] = [];
+      for (const [rank, each] of ordered.entries()) {
+        const { marker, label, box } = each;
+        if (!marker.object.visible) {
+          label.hide();
+          each.named = false;
+          continue;
+        }
+        label.order = 50 - rank;
+        const reach = each.named ? TOGETHER_PX.hide : TOGETHER_PX.show;
+        const shared = box !== null && each.verdict === null && named.some((other) => apart(other, box) < reach);
+        if (shared) label.fade(signs);
+        each.named = !shared && label.place(point.copy(marker.object.position).setY(BODY_M), box, "below", signs, board);
+        if (each.named) named.push(box!);
       }
     },
 

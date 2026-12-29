@@ -2,6 +2,7 @@ import {
   CircleGeometry,
   Color,
   DynamicDrawUsage,
+  GreaterDepth,
   Group,
   Mesh,
   MeshBasicMaterial,
@@ -18,6 +19,7 @@ import { covarianceEllipse } from "../core/ellipse.ts";
 import { IDENTITY } from "../ui/identity.ts";
 import type { FrameContext, LayerOptions, SceneLayer } from "./layer.ts";
 import { toScene } from "./layer.ts";
+import { watchedFilter } from "./robot-gps.ts";
 
 /** A faint past ellipse stays on the ground at every multiple of this time. */
 export const GHOST_STEP_S = 5;
@@ -50,7 +52,7 @@ const TICK_PX = 5;
 /** Below this semi-major axis on screen, the locator ring helps find it. */
 const LOCATOR_FULL_PX = 12;
 const LOCATOR_GONE_PX = 16;
-const LOCATOR_RADIUS_PX: Record<FilterId, number> = { ekf: 13, gated: 18 };
+const LOCATOR_RADIUS_PX = 16;
 
 // ---------------------------------------------------------------- geometry
 
@@ -296,16 +298,18 @@ class FilterEllipse {
     const faint = new Color(color).lerp(new Color("#34363a"), 0.55);
     const ghost = new LineMaterial({ ...base, color: faint, linewidth: GHOST_PX });
     const ring = new LineMaterial({ color, linewidth: 1.5, transparent: true, depthTest: false, depthWrite: false });
-    this.materials = [edge, ghost, ring];
+    // Where a robot stands in front of the edge, the edge shows through it.
+    const behind = new LineMaterial({ ...base, linewidth: EDGE_PX, opacity: 0.75, depthFunc: GreaterDepth });
+    this.materials = [edge, ghost, ring, behind];
 
     const ghostCount = Math.floor(DURATION_US / 1e6 / GHOST_STEP_S);
     this.ghostBuffer = new SegmentBuffer(ghostCount * MAX_SEGMENTS);
-    this.locator = new LineSegments2(locatorGeometry(LOCATOR_RADIUS_PX[method]), ring);
+    this.locator = new LineSegments2(locatorGeometry(LOCATOR_RADIUS_PX), ring);
     this.locator.frustumCulled = false;
     this.locator.renderOrder = 20 + order;
 
     this.live.add(this.fill, lines(this.edgeBuffer, edge, 6 + order));
-    this.live.add(this.locator);
+    this.live.add(lines(this.edgeBuffer, behind, 16 + order), this.locator);
     this.object.add(lines(this.ghostBuffer, ghost, 4 + order), this.live);
     this.object.name = `ellipse-${method}`;
     this.live.name = "live";
@@ -329,7 +333,7 @@ class FilterEllipse {
     this.ghostBuffer.commit(0);
   }
 
-  update({ timeS, camera, height }: FrameContext, shown: boolean): void {
+  update({ timeS, camera, height }: FrameContext, shown: boolean, followed: boolean): void {
     this.object.visible = shown && this.run !== null;
     if (!this.run || !this.object.visible) return;
 
@@ -359,7 +363,7 @@ class FilterEllipse {
 
     const majorPx = ellipse.major * scale;
     const strength = Math.min(1, (LOCATOR_GONE_PX - majorPx) / (LOCATOR_GONE_PX - LOCATOR_FULL_PX));
-    this.locator.visible = scale > 0 && strength > 0;
+    this.locator.visible = followed && scale > 0 && strength > 0;
     if (this.locator.visible) {
       this.locator.material.opacity = strength;
       this.locator.position.copy(this.center);
@@ -402,7 +406,8 @@ export function createEllipses(options: LayerOptions): SceneLayer {
     update(frame) {
       const { showEllipses, visible } = frame.state;
       if (showEllipses) frame.camera.updateMatrixWorld();
-      for (const { id, part } of parts) part.update(frame, showEllipses && visible[id]);
+      const watched = watchedFilter(frame.state.followed, options.methods);
+      for (const { id, part } of parts) part.update(frame, showEllipses && visible[id], id === watched);
     },
     dispose() {
       object.removeFromParent();

@@ -1,5 +1,6 @@
-import type { MethodId, PathId, RunResult } from "../core/contract.ts";
+import type { GpsOffset, MethodId, PathId, RunResult } from "../core/contract.ts";
 import { GPS_STATUS } from "../core/contract.ts";
+import { GPS_STEP_US } from "../core/scenario.ts";
 
 /**
  * What the newest GPS fix meant at the playhead.
@@ -12,6 +13,9 @@ export interface GpsReading {
   /** Seconds since the newest scheduled fix, 0 to 0.2. */
   ageS: number;
 }
+
+/** An offset that covers a single fix is what the M2 study calls a spike. */
+export const isSpike = ({ startUs, endUs }: GpsOffset) => endUs - startUs <= GPS_STEP_US;
 
 /** Index of the last entry at or before tUs, or -1. */
 export function lastAtOrBefore(count: number, at: (i: number) => number, tUs: number): number {

@@ -15,8 +15,8 @@ import { createFixes } from "./fixes.ts";
 import type { FrameContext, SceneLayer } from "./layer.ts";
 import { toScene } from "./layer.ts";
 import { createPaths } from "./paths.ts";
-import type { Placed } from "./robot-label.ts";
 import { createRobots } from "./robot.ts";
+import type { Board } from "./sign-layout.ts";
 
 export interface PaneSpec {
   id: string;
@@ -156,13 +156,13 @@ export function createStage(root: HTMLElement, app: App, options: { panes: reado
   const views = panes.map((pane) => {
     const group = new Group();
     const only = { methods: pane.methods };
-    // The robots place their signs first and the gate's sign keeps clear.
-    const signs: Placed = [];
+    // The robots place their signs first, and the GPS signs keep clear of them.
+    const board: Board = { markers: [], signs: [] };
     const layers: SceneLayer[] = [
       createPaths(only),
       createEllipses(only),
-      createRobots(only, signs),
-      createFixes(only, signs),
+      createRobots(only, board),
+      createFixes(only, board),
     ];
     group.add(...layers.map((layer) => layer.object));
     scene.add(group);

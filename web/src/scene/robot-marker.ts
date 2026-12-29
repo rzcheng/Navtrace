@@ -8,6 +8,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
+  Vector3,
 } from "three";
 import type { MethodId } from "../core/contract.ts";
 import { IDENTITY } from "../ui/identity.ts";
@@ -20,13 +21,17 @@ const STROKES: Record<MethodId, readonly (readonly [number, number])[]> = {
   dr: [[0, 0.28], [0.42, 0.64], [0.78, 1]],
 };
 
+/** Chevrons nest outward so all of them show when the estimates agree. */
+const tipOf = (slot: number) => 1.72 + slot * 0.34;
+const SWEEP_M = 0.72;
+const REACH_M = 1.05;
+
 /** A flat road chevron in drawn meters, pointing along +x. */
 function chevron(method: MethodId, slot: number): BufferGeometry {
-  // Chevrons nest outward so all of them show when the estimates agree.
-  const tip = 1.72 + slot * 0.34;
+  const tip = tipOf(slot);
   const thickness = 0.21;
-  const sweep = 0.72;
-  const reach = 1.05;
+  const sweep = SWEEP_M;
+  const reach = REACH_M;
   const positions: number[] = [];
   for (const side of [1, -1]) {
     for (const [from, to] of STROKES[method]) {
@@ -42,9 +47,19 @@ function chevron(method: MethodId, slot: number): BufferGeometry {
   return geometry;
 }
 
+/** Points around the drawn robot, in scene axes and drawn meters. */
+export const ROBOT_POINTS: readonly Vector3[] = [
+  ...[1, -1].flatMap((x) => [1, -1].flatMap((z) => [0, 0.9].map((y) => new Vector3(0.97 * x, y, 0.7 * z)))),
+  new Vector3(0, 1.95, 0),
+];
+/** The GPS sign over the real robot's antenna reaches up to here. */
+export const ROBOT_TOP = new Vector3(0, 2.65, 0);
+
 /** Where one method believes the robot is: ground chevron plus a clear body. */
 export class EstimateMarker {
   readonly object = new Group();
+  /** Points around everything drawn, for keeping signs clear of it. */
+  readonly outline: readonly Vector3[];
   private readonly ghost = new Group();
   private readonly arrow: Mesh<BufferGeometry, MeshBasicMaterial>;
   private readonly body: Mesh<BufferGeometry, MeshLambertMaterial>;
@@ -53,6 +68,13 @@ export class EstimateMarker {
 
   constructor(method: MethodId, slot: number) {
     const color = IDENTITY[method].onTarmac;
+    const back = tipOf(slot) - SWEEP_M;
+    this.outline = [
+      ...ROBOT_POINTS,
+      new Vector3(tipOf(slot), 0, 0),
+      new Vector3(back, 0, REACH_M),
+      new Vector3(back, 0, -REACH_M),
+    ];
 
     this.arrow = new Mesh(
       chevron(method, slot),
