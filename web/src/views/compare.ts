@@ -44,7 +44,7 @@ const PAIRS: readonly { ids: readonly [MethodId, MethodId]; name: string }[] = [
 ];
 const CAMERAS: readonly { mode: CameraMode; name: string; hint: string }[] = [
   { mode: "orbit", name: "Orbit", hint: "Follows the robot. Drag to turn" },
-  { mode: "chase", name: "Chase", hint: "Drive behind the real robot" },
+  { mode: "chase", name: "Chase", hint: "Drive behind the true path" },
   { mode: "top", name: "Top", hint: "Look straight down" },
 ];
 
