@@ -1,0 +1,83 @@
+/* The 3D stage. :where() keeps these easy for a view's own layout to override. */
+:where(.stage) {
+  position: relative;
+  min-height: 220px;
+}
+.stage {
+  overflow: hidden;
+  background: var(--tarmac);
+}
+
+.stage-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.stage-canvas.stage-dragging {
+  cursor: grabbing;
+}
+/* Drawn inside the edge, in yellow, so it shows against the scene. */
+.stage-canvas:focus-visible {
+  outline: 4px solid var(--signal);
+  outline-offset: -4px;
+}
+
+.stage-labels {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+.stage-label {
+  position: absolute;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--gap-3);
+  padding: 7px var(--gap-3) 5px;
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 var(--step-0) / 1.25 var(--font);
+}
+.stage-key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-2);
+}
+.stage-label .stage-key-extra {
+  font-weight: 500;
+  font-size: var(--step--1);
+}
+
+.stage-message {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--gap-2);
+  padding: var(--gap-5);
+  background: var(--tarmac);
+  color: var(--paint);
+  text-align: center;
+}
+.stage-message[hidden] {
+  display: none;
+}
+.stage-message p {
+  max-width: 46ch;
+}
+.stage-message .stage-message-title {
+  font-size: var(--step-1);
+  font-weight: 700;
+}
