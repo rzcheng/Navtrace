@@ -9,6 +9,8 @@ import { runScenario } from "../../src/core/pipeline.ts";
 import { parsePresets, specFromSettings, withPreset } from "../../src/core/scenario.ts";
 import { loadEngine } from "../../src/engine/engine.ts";
 import {
+  GHOST_MAX_M,
+  GHOST_STEP_S,
   createEllipses,
   ellipseAt,
   fillOpacity,
@@ -241,7 +243,7 @@ describe("with the real estimator", () => {
     expect(shown(["dr", "ekf", "gated"], { visible })).toEqual(["ellipse-gated"]);
   });
 
-  it("leaves a past ellipse every 5 s, never a future one", () => {
+  it("leaves a past ellipse every 5 s unless it is too long, never a future one", () => {
     const layer = createEllipses({ methods: ["ekf"] });
     layer.setResult(result);
     const part = layer.object.children[0]!;
@@ -250,9 +252,25 @@ describe("with the real estimator", () => {
       layer.update(frameAt(timeS));
       return ghosts.geometry.instanceCount;
     };
-    const one = count(5);
+    const { run } = result.methods.ekf;
+    const one = count(GHOST_STEP_S);
     expect(one).toBeGreaterThan(0);
-    expect([count(0), count(4.99), count(9.99), count(10), count(60)]).toEqual([0, 0, one, 2 * one, 12 * one]);
+    expect(count(0)).toBe(0);
+    // The run's own covariance says which marks are short enough to keep.
+    let kept = 0;
+    let marks = 0;
+    for (let t = GHOST_STEP_S; t <= 60; t += GHOST_STEP_S) {
+      expect(count(t - 0.01), `just before ${t} s`).toBe(kept * one);
+      marks++;
+      if (covAt(run, (t * 1e6) / GRID_STEP_US).major <= GHOST_MAX_M) kept++;
+      expect(count(t), `at ${t} s`).toBe(kept * one);
+    }
+    expect(marks).toBe(12);
+    // The GPS outage in this run must exercise both sides of the limit.
+    expect(kept).toBeGreaterThan(1);
+    expect(kept).toBeLessThan(marks);
+    // Scrubbing back takes later ones away again.
+    expect(count(GHOST_STEP_S)).toBe(one);
     layer.dispose();
   });
 });
