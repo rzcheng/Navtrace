@@ -2,7 +2,7 @@ import type { App, Mounted } from "../core/app.ts";
 import { DURATION_S } from "../core/app.ts";
 import type { AppState, MethodId, PathId } from "../core/contract.ts";
 import { GPS_STATUS, METHODS } from "../core/contract.ts";
-import { el } from "../ui/dom.ts";
+import { el, svg } from "../ui/dom.ts";
 import { IDENTITY } from "../ui/identity.ts";
 import type { Fault } from "../ui/timeline-model.ts";
 import { faultLabel, faultName, listFaults } from "../ui/timeline-model.ts";
@@ -57,6 +57,12 @@ interface Follower {
   dot: HTMLElement;
 }
 
+/** Marks the fix decided at the playhead, on charts with one mark per fix. */
+interface FixMark {
+  dots: Dots;
+  node: HTMLElement;
+}
+
 interface EndLabel {
   line: Line;
   node: HTMLElement;
@@ -90,6 +96,7 @@ interface PanelView {
   crosshair: HTMLElement;
   picture: Picture | null;
   followers: Follower[];
+  fixMarks: FixMark[];
   endLabels: EndLabel[];
 }
 
@@ -242,9 +249,10 @@ export function mountChart(root: HTMLElement, app: App, options: ChartOptions): 
         "aria-describedby": `${id}-about ${id}-keys`,
       },
       base,
+      // Under the data up to now, so the line hides none of it.
+      playhead,
       past,
       labels,
-      playhead,
       ends,
       crosshair,
     );
@@ -252,7 +260,7 @@ export function mountChart(root: HTMLElement, app: App, options: ChartOptions): 
     const view: PanelView = {
       node: el("div", { class: "charts-panel" }, key, plot),
       key, plot, base, past, labels, ends, playhead, crosshair,
-      picture: null, followers: [], endLabels: [],
+      picture: null, followers: [], fixMarks: [], endLabels: [],
     };
     plot.addEventListener("pointermove", (event) => {
       const timeS = timeUnder(view, event);
@@ -310,11 +318,12 @@ export function mountChart(root: HTMLElement, app: App, options: ChartOptions): 
     view.followers = panel.lines
       .filter((line) => line.role === "value" && line.path !== "truth")
       .map((line) => ({ line, dot: el("span", { class: "charts-dot", style: { "--c": colorOf(line.path) } }) }));
+    view.fixMarks = panel.dots.map((dots) => ({ dots, node: fixMark(dots.path) }));
     view.endLabels = panel.lines.map((line) => ({
       line,
       node: el("span", { class: "charts-end", style: { "--c": colorOf(line.path) } }, line.end),
     }));
-    view.ends.replaceChildren(...view.followers.map((f) => f.dot), ...view.endLabels.map((l) => l.node));
+    view.ends.replaceChildren(...view.followers.map((f) => f.dot), ...view.fixMarks.map((m) => m.node), ...view.endLabels.map((l) => l.node));
     if (future === "faint") placeEnds(view, DURATION_S);
     buildKey(view, panel);
     addTableRows(panel);
@@ -435,6 +444,16 @@ export function mountChart(root: HTMLElement, app: App, options: ChartOptions): 
         const inside = unit >= 0 && unit <= 1;
         dot.style.visibility = inside ? "" : "hidden";
         if (inside) dot.style.transform = `translate(${x}px, ${frame.bottom - unit * (frame.bottom - frame.top)}px)`;
+      }
+      for (const { dots, node } of view.fixMarks) {
+        const at = currentDecision(dots.gps, timeS);
+        node.style.visibility = at < 0 ? "hidden" : "";
+        if (at < 0) continue;
+        // At the time of the fix, which can be up to 0.2 s before the playhead.
+        const fixX = xAt(frame, DURATION_S, dots.gps.tUs[at]! / 1e6);
+        node.style.transform = `translate(${fixX}px, ${yAt(frame, scale, dots.gps.nis[at]!)}px)`;
+        const word = decisionWord(dots.gps, at);
+        if (node.dataset.state !== word) node.dataset.state = word;
       }
       if (future === "hidden") placeEnds(view, timeS);
     }
@@ -682,6 +701,19 @@ function largestSize({ values }: Line): number {
 /** Absolutely placed text. Each class decides how it hangs on its point. */
 function place(className: string, label: string, x: number, y: number): HTMLElement {
   return el("span", { class: className, style: { left: `${x}px`, top: `${y}px` } }, label);
+}
+
+/** The mark of one fix, drawn larger and with a white edge. A cross if rejected. */
+function fixMark(path: Dots["path"]): HTMLElement {
+  const picture = svg(
+    "svg",
+    { viewBox: "-8 -8 16 16", width: 16, height: 16, "aria-hidden": "true" },
+    svg("circle", { class: "charts-fix-edge", r: 5.5 }),
+    svg("circle", { class: "charts-fix-ink", r: 3.5 }),
+    svg("path", { class: "charts-fix-edge", d: "M-4-4 4 4M-4 4 4-4" }),
+    svg("path", { class: "charts-fix-ink", d: "M-4-4 4 4M-4 4 4-4" }),
+  );
+  return el("span", { class: "charts-fix", "data-path": path, style: { "--c": colorOf(path) } }, picture as unknown as Node);
 }
 
 /** Small drawn sample of a line or mark, for the key and the tooltip. */

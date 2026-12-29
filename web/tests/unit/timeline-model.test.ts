@@ -2,10 +2,21 @@ import { describe, expect, it } from "vitest";
 import type { GpsDecisions } from "../../src/core/contract.ts";
 import { GPS_STATUS } from "../../src/core/contract.ts";
 import type { Fault } from "../../src/ui/timeline-model.ts";
-import { assignRows, decisionsByFix, describeDecisions, neighbourFix, shiftFault } from "../../src/ui/timeline-model.ts";
+import { assignRows, clockText, decisionsByFix, describeDecisions, neighbourFix, shiftFault } from "../../src/ui/timeline-model.ts";
 
 const s = (seconds: number) => Math.round(seconds * 1e6);
 const outage = (from: number, to: number): Fault => ({ kind: "outage", startUs: s(from), endUs: s(to) });
+
+describe("clock text", () => {
+  it("rounds down, so an event is never shown early", () => {
+    expect([39.99, 40, 1.99, 0, 60].map(clockText)).toEqual(["39.9", "40.0", "1.9", "0.0", "60.0"]);
+  });
+
+  it("shows every tenth of a second as itself", () => {
+    for (let i = 0; i <= 600; i++) expect(clockText(i / 10)).toBe((i / 10).toFixed(1));
+    expect(clockText(8.2 - 1e-9)).toBe("8.2");
+  });
+});
 
 describe("editing a block", () => {
   it("moves on the 0.2 s grid and keeps its length at the ends", () => {

@@ -275,13 +275,50 @@
 }
 .charts-dot {
   position: absolute;
-  top: -6px;
-  left: -6px;
-  width: 12px;
-  height: 12px;
+  top: -6.5px;
+  left: -6.5px;
+  width: 13px;
+  height: 13px;
   border: 2px solid var(--paper);
   border-radius: 50%;
   background: var(--c);
+}
+/* The fix at the playhead: 9px of ink with a 2px white edge. */
+.charts-fix {
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  width: 16px;
+  height: 16px;
+}
+.charts-fix svg {
+  display: block;
+  overflow: visible;
+}
+.charts-fix :is(circle, path) {
+  fill: none;
+}
+.charts-fix-edge {
+  stroke: var(--paper);
+  stroke-width: 2;
+}
+.charts-fix-ink {
+  stroke: var(--c);
+  stroke-width: 2;
+}
+.charts-fix path.charts-fix-edge {
+  stroke-width: 6;
+}
+.charts-fix path.charts-fix-ink {
+  stroke-width: 2.25;
+}
+/* Solid for the basic filter, open for the gated one, as in the plot. */
+.charts-fix[data-path="ekf"] circle.charts-fix-ink {
+  fill: var(--c);
+}
+.charts-fix[data-state="rejected"] circle,
+.charts-fix:not([data-state="rejected"]) path {
+  display: none;
 }
 
 .charts-playhead,
@@ -299,15 +336,24 @@
 .charts-panel:not(:first-child) :is(.charts-playhead, .charts-crosshair) {
   top: 4px;
 }
-/* The same bar as the timeline playhead. */
+/* A thin line that the data is drawn over, with a yellow cap to find it by. */
 .charts-playhead::before {
   content: "";
   position: absolute;
   inset-block: 0;
-  left: -2px;
-  width: 4px;
-  border: solid var(--ink);
-  border-width: 0 1px;
+  left: -0.75px;
+  width: 1.5px;
+  background: var(--ink);
+}
+.charts-playhead::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--ink);
+  border-radius: 1.5px;
   background: var(--signal);
 }
 .charts-crosshair::before {

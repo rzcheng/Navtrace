@@ -33,9 +33,12 @@ a {
   color: var(--ink);
   text-underline-offset: 0.18em;
 }
-code,
-.num {
+code {
   font-family: var(--mono);
+}
+/* Figures use the text face, with digits of one width so columns line up. */
+.num {
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
 }
 .muted {

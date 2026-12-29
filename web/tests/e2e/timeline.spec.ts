@@ -1,5 +1,6 @@
 /** The playhead: playing, pausing, and scrubbing by mouse and keyboard. */
 import type { Locator } from "@playwright/test";
+import { clockText } from "../../src/ui/timeline-model.ts";
 import { expect, test } from "./lab-page.ts";
 
 /** Space on each side of the time axis, as in src/ui/timeline.ts. */
@@ -29,8 +30,29 @@ test("play moves time forward and pause stops it", async ({ lab, page }) => {
   await page.waitForTimeout(400);
   expect(await lab.time()).toBe(stopped);
   expect((await lab.state()).playing).toBe(false);
-  await expect(clock).toHaveText(stopped.toFixed(1));
-  await expect(lab.scrubber).toHaveAttribute("aria-valuenow", stopped.toFixed(1));
+  await expect(clock).toHaveText(clockText(stopped));
+  await expect(lab.scrubber).toHaveAttribute("aria-valuenow", clockText(stopped));
+});
+
+test("the clock never shows a moment before it is reached", async ({ lab, page }) => {
+  await lab.open();
+  await lab.preset("dropout");
+  const clock = page.locator(".timeline-clock-now");
+  const flag = page.locator(".timeline-flag");
+  // GPS is still missing at 39.99 s and back at 40 s.
+  for (const [timeS, text] of [[39.99, "39.9"], [40, "40.0"]] as const) {
+    await lab.seek(timeS);
+    await expect(clock).toHaveText(text);
+    await expect(flag).toHaveText(text);
+  }
+  // At both ends the flag stays on the ruler.
+  const ruler = (await lab.scrubber.boundingBox())!;
+  for (const timeS of [0, 60]) {
+    await lab.seek(timeS);
+    const box = (await flag.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(ruler.x - 0.5);
+    expect(box.x + box.width).toBeLessThanOrEqual(ruler.x + ruler.width + 0.5);
+  }
 });
 
 test("speed changes how fast time moves, and playback stops at the end", async ({ lab }) => {

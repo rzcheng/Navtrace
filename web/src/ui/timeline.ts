@@ -6,7 +6,7 @@ import { DURATION_US, GPS_STATUS } from "../core/contract.ts";
 import { el, svg } from "./dom.ts";
 import { IDENTITY } from "./identity.ts";
 import { mountFaultLane } from "./timeline-faults.ts";
-import { FIX_COUNT, STEP_US, decisionsByFix, describeDecisions, neighbourFix, toSeconds } from "./timeline-model.ts";
+import { FIX_COUNT, STEP_US, clockText, decisionsByFix, describeDecisions, neighbourFix, toSeconds } from "./timeline-model.ts";
 import type { TimeScale } from "./timeline-strip.ts";
 import { drawDecisions, drawRuler, timeScale } from "./timeline-strip.ts";
 
@@ -19,7 +19,9 @@ const SPEEDS = [0.5, 1, 2, 4, 8];
 const PAD_PX = 12;
 /** A finger has to move this far sideways before it drags the playhead. */
 const TOUCH_SLOP_PX = 6;
-/** Ruler numbers closer than this to the playhead make way for its own. */
+/** Half the width of the time flag on the playhead. */
+const FLAG_HALF_PX = 20;
+/** Ruler numbers closer than this to the flag make way for the time on it. */
 const FLAG_CLEAR_PX = 30;
 const LANES: readonly MethodId[] = ["ekf", "gated"];
 
@@ -128,7 +130,10 @@ export function mountTimeline(root: HTMLElement, app: App, options: TimelineOpti
   const names = el(
     "div",
     { class: "timeline-names", "aria-hidden": "true" },
-    el("div", { class: "timeline-name timeline-name-road" }, "Time (s)"),
+    el("div", { class: "timeline-name timeline-name-road" },
+      el("span", { class: "timeline-long" }, "Time (s)"),
+      el("span", { class: "timeline-short" }, "Time"),
+    ),
     ...LANES.map(laneName),
     el(
       "div",
@@ -298,9 +303,12 @@ export function mountTimeline(root: HTMLElement, app: App, options: TimelineOpti
   function placePlayhead(timeS: number): void {
     const x = scale.x(timeS * 1e6);
     playhead.style.transform = `translateX(${x}px)`;
+    // The line stays at the true time; at either end its flag stops at the edge.
+    const flagX = Math.max(FLAG_HALF_PX, Math.min(scale.width - FLAG_HALF_PX, x));
+    flag.style.transform = `translateX(${flagX - x}px)`;
     played.style.transform = `scaleX(${x / scale.width})`;
     numbers.forEach((node, i) => {
-      const covered = Math.abs(scale.x(i * 5e6) - x) < FLAG_CLEAR_PX;
+      const covered = Math.abs(scale.x(i * 5e6) - flagX) < FLAG_CLEAR_PX;
       if (covered !== node.hasAttribute("data-covered")) node.toggleAttribute("data-covered", covered);
     });
   }
@@ -323,7 +331,7 @@ export function mountTimeline(root: HTMLElement, app: App, options: TimelineOpti
   const stops = [
     app.store.watch((s) => s.timeS, (timeS) => {
       placePlayhead(timeS);
-      const text = timeS.toFixed(1);
+      const text = clockText(timeS);
       if (text === shownTime) return;
       shownTime = text;
       clock.textContent = text;

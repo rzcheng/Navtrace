@@ -15,6 +15,12 @@ export type Fault =
 export type DragPart = "move" | "start" | "end";
 
 export const toSeconds = (us: number) => us / 1e6;
+/**
+ * Clock time to 0.1 s, rounded down. Rounding up would show an event before it
+ * has happened: 39.99 s is still in an outage that ends at 40.0 s. The small
+ * extra keeps a value such as 8.2 from falling to 8.1 in floating point.
+ */
+export const clockText = (timeS: number) => (Math.floor(timeS * 10 + 1e-6) / 10).toFixed(1);
 export const snap = (us: number) => Math.round(us / STEP_US) * STEP_US;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
