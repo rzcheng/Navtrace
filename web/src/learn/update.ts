@@ -7,6 +7,7 @@ import type { Ellipse } from "../core/ellipse.ts";
 import { covarianceEllipse } from "../core/ellipse.ts";
 import { el, svg } from "../ui/dom.ts";
 import { fixed, meters } from "../ui/format.ts";
+import { formula, sup, sym, symbolList } from "./equation.ts";
 
 /** Interactive explainer: a GPS fix pulls the estimate part of the way. */
 export function mountUpdate(root: HTMLElement, app: App): Mounted {
@@ -64,26 +65,31 @@ export function mountUpdate(root: HTMLElement, app: App): Mounted {
   };
 }
 
+/** The update equations from docs/model.md, with P′ for the new covariance. */
 function equation(): HTMLElement {
-  const v = (name: string) => el("var", {}, name);
-  const t = () => el("sup", {}, "T");
+  const t = () => sup("T");
+  const factor = () => ["(", sym("I"), " \u2212 ", sym("KH"), ")"];
   return el(
     "div",
-    { class: "learn-update-equation small" },
+    { class: "learn-update-equation" },
     el(
       "div",
       { class: "learn-update-math" },
-      el("p", {}, v("r"), " = ", v("z"), " \u2212 ", v("Hs")),
-      el("p", {}, v("S"), " = ", v("HPH"), t(), " + ", v("R")),
-      el("p", {}, v("P"), " = (", v("I"), " \u2212 ", v("KH"), ")", v("P"), "(", v("I"), " \u2212 ", v("KH"), ")", t(), " + ", v("KRK"), t()),
+      formula(sym("r"), " = ", sym("z"), " \u2212 ", sym("Hs")),
+      formula(sym("S"), " = ", sym("HPH"), t(), " + ", sym("R")),
+      formula(sym("P\u2032"), " = ", ...factor(), sym("P"), ...factor(), t(), " + ", sym("KRK"), t()),
     ),
-    el(
-      "p",
-      { class: "muted" },
-      v("s"), " state, ", v("z"), " fix, ", v("H"), " picks position out of the state, ", v("r"), " distance to the fix, ",
-      v("P"), " state covariance, ", v("R"), " fix covariance, ", v("S"), " covariance of ", v("r"), ", ",
-      v("K"), " gain, ", v("I"), " identity.",
-    ),
+    symbolList([
+      [sym("s"), "state"],
+      [sym("z"), "GPS fix"],
+      [sym("H"), "picks position out of the state"],
+      [sym("r"), "fix minus predicted position"],
+      [sym("R"), "covariance of the fix"],
+      [sym("S"), el("span", {}, "covariance of ", sym("r"))],
+      [el("span", {}, sym("P"), ", ", sym("P\u2032")), "state covariance before and after"],
+      [sym("K"), "Kalman gain"],
+      [sym("I"), "identity matrix"],
+    ]),
   );
 }
 

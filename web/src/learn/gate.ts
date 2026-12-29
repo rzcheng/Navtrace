@@ -9,6 +9,7 @@ import { withPreset } from "../core/scenario.ts";
 import { buildRecording } from "../sim/recording.ts";
 import { el, svg } from "../ui/dom.ts";
 import { fixed, meters, seconds } from "../ui/format.ts";
+import { formula, sup, sym, symbolList } from "./equation.ts";
 
 const PRESET = "dropout_offset";
 /** Evaluated in the M2 study, so this replay only reproduces it. */
@@ -100,7 +101,7 @@ export function mountGate(root: HTMLElement, app: App): Mounted {
       "p",
       { class: "learn-gate-intro" },
       "The gated EKF scores the surprise of each GPS fix: how far it lands from the predicted position, compared " +
-        "with how far the filter expected to miss. A score (NIS) above 9.21 is rejected.",
+        "with how far the filter expected to miss. A fix whose score, called NIS, is above a fixed limit is rejected.",
     ),
     el(
       "p",
@@ -227,6 +228,9 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
 
   // ------------------------------------------------------------- the readout
 
+  /** Who worked out the number below: this page, or the C++ filter. */
+  const origin = el("p", { class: "learn-gate-origin small" });
+  const live = el("span", { class: "tag-live" }, "Live demo");
   const nisValue = el("output", { class: "learn-gate-nis num" });
   const verdict = el("strong", { class: "learn-gate-verdict" });
   const reason = el("p", { class: "learn-gate-reason" });
@@ -250,6 +254,7 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
   const readout = el(
     "div",
     { class: "learn-gate-readout" },
+    origin,
     el("div", { class: "learn-gate-score" }, el("span", { class: "learn-gate-name" }, "NIS"), nisValue, verdict),
     reason,
     gauge,
@@ -274,7 +279,6 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
     { class: "learn-gate-controls" },
     choice("learn-gate-moment", "Moment", momentButtons),
     choice("learn-gate-source", "GPS fix", [testButton, realButton]),
-    el("span", { class: "tag-live" }, "Live demo"),
   );
 
   // ------------------------------------------------------------- behaviour
@@ -411,9 +415,14 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
     nisValue.textContent = nisText(nis, moment.limit);
     verdict.textContent = rejected ? "Rejected" : "Accepted";
     verdict.classList.toggle("is-rejected", rejected);
+    if (origin.dataset.real !== String(real)) {
+      origin.dataset.real = String(real);
+      origin.replaceChildren(real ? live : "Illustration, worked out by this page");
+    }
+    const [ignore, use] = real ? ["ignored", "used"] : ["would ignore", "would use"];
     reason.textContent = rejected
-      ? "Over the limit, so the filter ignores this fix."
-      : "Within the limit, so the filter uses this fix.";
+      ? `Over the limit, so the filter ${ignore} this fix.`
+      : `Within the limit, so the filter ${use} this fix.`;
     marker.style.left = `${along(nis)}%`;
     momentButtons.forEach((b, i) => b.setAttribute("aria-pressed", String(moments[i] === moment)));
     testButton.setAttribute("aria-pressed", String(mode === "test"));
@@ -512,8 +521,8 @@ function createFigure(moments: Moment[]): Mounted & { nodes: Node[] } {
       el(
         "p",
         { class: "learn-gate-source small muted" },
-        "Illustration. The gates, limit and real fixes come from the C++ filter, just run here on M2 seed 70002, " +
-          "a reproduction of a studied recording. This page works out the NIS of fixes you place.",
+        `The gates, the limit and the real fixes come from the C++ filter, just run here on M2 seed ${SEED}, ` +
+          "a reproduction of a studied recording. Only the NIS of the test fix, or of a fix you place, is worked out by this page.",
       ),
     ],
     destroy() {
@@ -534,17 +543,14 @@ function choice(id: string, label: string, buttons: HTMLButtonElement[]): HTMLEl
 
 /** The gate equation from docs/model.md, with each symbol in words. */
 function equation(): HTMLElement {
-  const sup = (text: string) => el("sup", {}, text);
   return el(
     "div",
     { class: "learn-gate-equation" },
-    el("p", { class: "learn-gate-formula" }, "NIS = r", sup("T"), " S", sup("\u22121"), " r"),
-    el(
-      "dl",
-      {},
-      el("div", {}, el("dt", {}, "r"), el("dd", {}, "GPS fix minus predicted position")),
-      el("div", {}, el("dt", {}, "S"), el("dd", {}, "how far r should spread: filter uncertainty plus GPS noise")),
-    ),
+    formula("NIS = ", sym("r"), sup("T"), sym("S"), sup("\u22121"), sym("r")),
+    symbolList([
+      [sym("r"), "GPS fix minus predicted position"],
+      [sym("S"), el("span", {}, "how far ", sym("r"), " should spread: filter uncertainty plus GPS noise")],
+    ]),
   );
 }
 
@@ -569,7 +575,12 @@ function whatHappened(moments: Moment[]): HTMLElement {
     el(
       "table",
       {},
-      el("caption", { class: "visually-hidden" }, "The two real fixes, compared with the simulator's truth"),
+      el(
+        "caption",
+        { class: "learn-gate-caption" },
+        el("span", { class: "tag-live" }, "Live demo"),
+        " The two real fixes, compared with the simulator's truth",
+      ),
       el(
         "thead",
         {},

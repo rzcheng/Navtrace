@@ -23,6 +23,45 @@
   max-width: 62ch;
 }
 
+/* Math, set the same way in every section. */
+.learn-sym {
+  /* Slanted letters lean into whatever follows them. */
+  padding-right: 0.07em;
+  font-style: italic;
+}
+.learn-sym sub {
+  margin-right: 0.1em;
+}
+.learn-eq {
+  max-width: none;
+  color: var(--ink);
+  font: 600 var(--step-1) / 1.5 var(--font);
+}
+.learn-eq :is(sub, sup),
+.learn-sym sub {
+  font-size: 0.7em;
+  line-height: 0;
+}
+.learn-terms {
+  display: grid;
+  gap: var(--gap-1);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--step--1);
+  line-height: 1.45;
+}
+.learn-terms > div {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+}
+.learn-terms dt {
+  color: var(--ink);
+  font-weight: 600;
+}
+.learn-terms dd {
+  margin: 0;
+}
+
 /* ----------------------------------------------------------- opening band */
 .learn-top {
   padding-block: clamp(32px, 5vw, 56px) calc(var(--gap-6) + 14px);
@@ -379,7 +418,7 @@
 .learn-draw .learn-draw-symbol,
 .learn-draw .learn-draw-sub {
   fill: var(--ink);
-  font: 700 21px / 1 var(--mono);
+  font: italic 600 22px / 1 var(--font);
 }
 .learn-draw .learn-draw-sub {
   font-size: 14px;
@@ -457,12 +496,11 @@
 .learn-state-table tbody th {
   white-space: nowrap;
 }
-.learn-symbol {
-  font: 700 var(--step-1) / 1 var(--mono);
+.learn-state-table tbody .learn-sym {
+  font-weight: 600;
 }
-.learn-symbol sub {
-  font-size: 0.72em;
-  line-height: 0;
+.learn-state-table tbody th .learn-sym {
+  font-size: var(--step-1);
 }
 @media (min-width: 1000px) {
   .learn-state {

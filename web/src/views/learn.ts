@@ -4,6 +4,7 @@ import type { RunResult } from "../core/contract.ts";
 import { GRID_STEP_US, SENSOR, STATE, STATE_SIZE } from "../core/contract.ts";
 import { docUrl } from "../data/published.ts";
 import { mountBias } from "../learn/bias.ts";
+import { sym } from "../learn/equation.ts";
 import { mountGate } from "../learn/gate.ts";
 import { mountPredict } from "../learn/predict.ts";
 import { mountUpdate } from "../learn/update.ts";
@@ -341,9 +342,6 @@ function robotFromAbove(): SVGElement {
   );
 }
 
-/** A symbol written as in docs/model.md, with an optional subscript. */
-const symbol = (main: string, sub = "") => el("span", { class: "learn-symbol" }, main, sub ? el("sub", {}, sub) : null);
-
 function svgSymbol(x: number, y: number, main: string, sub: string, name: string, anchor = "start"): SVGElement {
   return svg(
     "text",
@@ -402,12 +400,15 @@ function stateDrawing(): SVGElement {
   );
 }
 
-const STATE_ROWS: [Node[], string, string, string][] = [
-  [[symbol("p", "x"), ", ", symbol("p", "y")] as Node[], "Position", "m", "GPS"],
-  [[symbol("yaw")], "Heading, counterclockwise from the x axis", "rad", "No sensor"],
-  [[symbol("v")], "Forward speed", "m/s", "Wheel"],
-  [[symbol("\u03c9")], "Turn rate", "rad/s", "Gyro, as \u03c9 + b"],
-  [[symbol("b")], "Gyro bias, a slow error in every gyro reading", "rad/s", "Gyro, as \u03c9 + b"],
+const gyroReading = () => el("span", {}, "Gyro, as ", sym("\u03c9"), " + ", sym("b"));
+
+/** Symbols as in docs/model.md. */
+const STATE_ROWS: [(Node | string)[], string, string, Node | string][] = [
+  [[sym("p", "x"), ", ", sym("p", "y")], "Position", "m", "GPS"],
+  [[sym("yaw")], "Heading, counterclockwise from the x axis", "rad", "No sensor"],
+  [[sym("v")], "Forward speed", "m/s", "Wheel"],
+  [[sym("\u03c9")], "Turn rate", "rad/s", gyroReading()],
+  [[sym("b")], "Gyro bias, a slow error in every gyro reading", "rad/s", gyroReading()],
 ];
 
 function stateSection(): HTMLElement {

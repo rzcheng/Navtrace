@@ -8,6 +8,8 @@ import { buildRecording } from "../sim/recording.ts";
 import { el, svg } from "../ui/dom.ts";
 import { fixed, meters } from "../ui/format.ts";
 import { IDENTITY } from "../ui/identity.ts";
+import { dragSideways } from "./drag.ts";
+import { formula, sym, symbolList } from "./equation.ts";
 
 /** The figure covers the first part of the 60 s recording. */
 const SHOWN_S = 30;
@@ -90,11 +92,8 @@ export function mountBias(root: HTMLElement, app: App): Mounted {
   const chosen = el("output", { class: "lbias-chosen", for: "lbias-gps" }, `${gpsS} s`);
   const status = el("p", { class: "lbias-status", role: "status" }, "Running the C++ filter\u2026");
   const full = createChart("GPS the whole time", trueBias);
-  const cut = createChart("", trueBias, (t) => choose(Math.round(t)));
+  const cut = createChart("", trueBias, { read: () => gpsS, choose: (t) => choose(Math.round(t)) });
   const map = createMap();
-
-  const italic = (text: string) => el("i", {}, text);
-  const term = (symbol: Node, words: string) => el("div", {}, el("dt", {}, symbol), el("dd", {}, words));
 
   const article = el(
     "article",
@@ -122,14 +121,12 @@ export function mountBias(root: HTMLElement, app: App): Mounted {
       el(
         "div",
         { class: "lbias-equation" },
-        el("p", { class: "lbias-formula" }, italic("h"), "(", italic("s"), ") = ", italic("\u03c9"), " + ", italic("b")),
-        el(
-          "dl",
-          {},
-          term(el("span", {}, italic("h"), "(", italic("s"), ")"), "gyro reading the filter expects"),
-          term(italic("\u03c9"), "turn rate"),
-          term(italic("b"), "gyro bias"),
-        ),
+        formula(sym("h"), "(", sym("s"), ") = ", sym("\u03c9"), " + ", sym("b")),
+        symbolList([
+          [el("span", {}, sym("h"), "(", sym("s"), ")"), "gyro reading the filter expects"],
+          [sym("\u03c9"), "turn rate"],
+          [sym("b"), "gyro bias"],
+        ]),
       ),
     ),
     el(
@@ -265,8 +262,8 @@ function swatch(kind: "estimate" | "true"): SVGElement {
 
 // ------------------------------------------------------------- bias charts
 
-/** Bias against time. With `onStop`, dragging sideways moves the last fix. */
-function createChart(title: string, trueBias: number, onStop?: (timeS: number) => void) {
+/** Bias against time. With `stop`, dragging sideways moves the last fix. */
+function createChart(title: string, trueBias: number, stop?: { read(): number; choose(timeS: number): void }) {
   let run: Drive | null = null;
   let stopS: number | null = null;
   let width = 0;
@@ -274,7 +271,7 @@ function createChart(title: string, trueBias: number, onStop?: (timeS: number) =
   const heading = el("h3", {}, title);
   const value = el("p", { class: "lbias-value" });
   const drawing = svg("svg", { height: CHART.height, role: "img", "aria-label": "Waiting for the C++ filter." });
-  const plot = el("div", { class: onStop ? "lbias-plot is-draggable" : "lbias-plot" }, drawing);
+  const plot = el("div", { class: stop ? "lbias-plot is-draggable" : "lbias-plot" }, drawing);
   const node = el("section", { class: "lbias-chart" }, el("div", { class: "lbias-chart-head" }, heading, value), plot);
 
   const bottom = CHART.height - CHART.bottom;
@@ -326,18 +323,14 @@ function createChart(title: string, trueBias: number, onStop?: (timeS: number) =
     drawing.replaceChildren(...parts);
   };
 
-  if (onStop) {
-    const drag = (event: PointerEvent) => {
-      const x = event.clientX - drawing.getBoundingClientRect().left;
-      onStop(((x - CHART.left) / (width - CHART.left - CHART.right)) * SHOWN_S);
-    };
-    plot.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0) return;
-      plot.setPointerCapture(event.pointerId);
-      drag(event);
-    });
-    plot.addEventListener("pointermove", (event) => {
-      if (plot.hasPointerCapture(event.pointerId)) drag(event);
+  if (stop) {
+    dragSideways(plot, {
+      read: stop.read,
+      restore: stop.choose,
+      apply(event) {
+        const x = event.clientX - drawing.getBoundingClientRect().left;
+        stop.choose(((x - CHART.left) / (width - CHART.left - CHART.right)) * SHOWN_S);
+      },
     });
   }
 

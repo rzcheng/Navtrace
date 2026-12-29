@@ -7,6 +7,8 @@ import type { Ellipse } from "../core/ellipse.ts";
 import { covarianceEllipse } from "../core/ellipse.ts";
 import { el, svg } from "../ui/dom.ts";
 import { degrees, meters, seconds } from "../ui/format.ts";
+import { dragSideways } from "./drag.ts";
+import { formula, sup, sym, symbolList } from "./equation.ts";
 
 /*
  * A handmade drive for the real C++ filter: straight with GPS so it settles,
@@ -140,12 +142,10 @@ export function mountPredict(root: HTMLElement, app: App): Mounted {
     const value = el("dd", { class: "num" }, "n/a");
     return { value, row: el("div", {}, el("dt", {}, name), value) };
   };
-  const widest = readout("Ellipse, widest");
-  const narrowest = readout("Ellipse, narrowest");
+  const halfLength = readout("Ellipse half-length");
+  const halfWidth = readout("Ellipse half-width");
   const heading = readout("Heading, 1 standard deviation");
 
-  const term = (symbol: Node, words: string) => el("div", {}, el("dt", {}, symbol), el("dd", {}, words));
-  const italic = (text: string, sub = "") => el("span", {}, el("i", {}, text), sub && el("sub", {}, sub));
   const key = (shape: SVGElement, words: string) =>
     el("li", {}, svg("svg", { viewBox: "0 0 28 16", width: 28, height: 16, "aria-hidden": "true" }, shape), words);
 
@@ -159,7 +159,7 @@ export function mountPredict(root: HTMLElement, app: App): Mounted {
       el(
         "p",
         {},
-        "Between GPS fixes the filter predicts: it moves its estimate along using speed and turn rate. Its covariance, a running record of how unsure it is, grows with every step. Drawn on the ground, its position part is an ellipse.",
+        "Between GPS fixes the filter predicts: it moves its estimate along using speed and turn rate. Each prediction adds uncertainty to its covariance, the running record of how unsure it is. Wheel and gyro readings keep speed and turning in check, but without GPS the uncertainty in position keeps growing. Drawn on the ground, it is an ellipse.",
       ),
       el(
         "p",
@@ -169,27 +169,12 @@ export function mountPredict(root: HTMLElement, app: App): Mounted {
       el(
         "div",
         { class: "lpredict-equation" },
-        el(
-          "p",
-          { class: "lpredict-formula" },
-          italic("P\u2032"),
-          "\u2002= ",
-          italic("F"),
-          " ",
-          italic("P"),
-          " ",
-          italic("F"),
-          el("sup", {}, "T"),
-          " + ",
-          italic("Q", "h"),
-        ),
-        el(
-          "dl",
-          {},
-          term(el("span", {}, italic("P"), ", ", italic("P\u2032")), "covariance before and after one step"),
-          term(italic("F"), "how the step carries old errors forward, heading into position included"),
-          term(italic("Q", "h"), "new doubt about speed, turn rate and gyro bias over a step of h seconds"),
-        ),
+        formula(sym("P\u2032"), " = ", sym("FPF"), sup("T"), " + ", sym("Q", "h")),
+        symbolList([
+          [el("span", {}, sym("P"), ", ", sym("P\u2032")), "covariance before and after one step"],
+          [sym("F"), "how the step carries old errors forward, heading into position included"],
+          [sym("Q", "h"), el("span", {}, "new doubt about speed, turn rate and gyro bias over a step of ", sym("h"), " seconds")],
+        ]),
       ),
     ),
     el(
@@ -219,12 +204,12 @@ export function mountPredict(root: HTMLElement, app: App): Mounted {
           el("div", { class: "lpredict-ticks", "aria-hidden": "true" }, ...[0, 5, 10, 15, 20].map((t) => el("span", {}, `${t}`))),
         ),
       ),
-      el("dl", { class: "lpredict-readouts" }, widest.row, narrowest.row, heading.row),
+      el("dl", { class: "lpredict-readouts" }, halfLength.row, halfWidth.row, heading.row),
       el(
         "figcaption",
         { class: "small muted" },
         el("span", { class: "tag-live" }, "Live demo"),
-        ` Covariance from the basic EKF, the C++ filter running in this browser. This page feeds it noise-free readings at ${SPEED_MPS} m/s: ${GPS_S} s straight with GPS, then none, turning at 0 or ${TURN_RADPS} rad/s. The 95% is the filter\u2019s own claim, not measured coverage.`,
+        ` Covariance from the basic EKF, the C++ filter running in this browser. This page feeds it noise-free readings at ${SPEED_MPS} m/s: ${GPS_S} s straight with GPS, then none, turning at 0 or ${TURN_RADPS} rad/s. Ellipse sizes run from the center to the edge, so they compare directly with a position error. The 95% is the filter\u2019s own claim, not measured coverage.`,
       ),
     ),
   );
@@ -269,6 +254,7 @@ export function mountPredict(root: HTMLElement, app: App): Mounted {
   let moving: {
     ghosts: { atS: number; node: SVGElement }[];
     now: SVGElement;
+    size: { line: SVGElement; label: SVGElement };
     driven: SVGElement;
     back: SVGElement;
     robot: SVGElement;
@@ -307,6 +293,10 @@ export function mountPredict(root: HTMLElement, app: App): Mounted {
     const bar = 5 * scale;
     const barY = height - 16;
     const now = svg("ellipse", { class: "lpredict-now" });
+    const size = {
+      line: svg("path", { class: "lpredict-scale" }),
+      label: svg("text", { class: "lpredict-label", "text-anchor": "end" }),
+    };
     const driven = svg("path", { class: "lpredict-driven" });
     const back = svg("path", { class: "lpredict-back" });
     const swung = ([1, -1] as const).map((side) => ({
@@ -325,12 +315,37 @@ export function mountPredict(root: HTMLElement, app: App): Mounted {
       fixLabel,
       ...swung.map((s) => s.robot),
       marker,
+      size.line,
+      size.label,
       ...swung.map((s) => s.label),
       svg("path", { class: "lpredict-scale", d: `M14 ${barY - 5}v5h${bar}v-5` }),
       svg("text", { class: "lpredict-label", x: 14 + bar + 8, y: barY + 2 }, "5 m"),
     );
-    moving = { ghosts, now, driven, back, robot: marker, swung };
+    moving = { ghosts, now, size, driven, back, robot: marker, swung };
     draw();
+  }
+
+  /** Marks the half-length from center to tip, just behind the ellipse. */
+  function drawSize({ line, label }: { line: SVGElement; label: SVGElement }, at: Sample, text: string): void {
+    const { major, minor, angle } = at.ellipse;
+    const [cx, cy] = project(at.x, at.y);
+    // The end of the long axis that points up the page, as a screen direction.
+    const turn = angle + tilt;
+    const up = Math.sin(turn) < 0 ? -1 : 1;
+    const along = { x: up * Math.cos(turn), y: -up * Math.sin(turn) };
+    const shown = major * scale > 34 && along.y < -0.5;
+    line.style.display = label.style.display = shown ? "" : "none";
+    if (!shown) return;
+    const back = { x: along.y, y: -along.x };
+    const gap = minor * scale + 16;
+    const point = (length: number, offset: number) =>
+      `${(cx + along.x * length + back.x * offset).toFixed(1)} ${(cy + along.y * length + back.y * offset).toFixed(1)}`;
+    const reach = major * scale;
+    line.setAttribute("d", `M${point(0, gap - 5)}L${point(0, gap + 5)}M${point(0, gap)}L${point(reach, gap)}M${point(reach, gap - 5)}L${point(reach, gap + 5)}`);
+    const [x, y] = point(reach / 2, gap + 8).split(" ");
+    label.setAttribute("x", x!);
+    label.setAttribute("y", String(Number(y) + 4));
+    label.textContent = text;
   }
 
   /** Moves everything that depends on the chosen time. */
@@ -358,17 +373,18 @@ export function mountPredict(root: HTMLElement, app: App): Mounted {
       label.textContent = `Heading ${degrees(HEADING_SDS * at.yawSd, 0)} ${side === 1 ? "left" : "right"}`;
     }
 
-    const wide = meters(2 * at.ellipse.major, 1);
-    const narrow = meters(2 * at.ellipse.minor, 1);
-    widest.value.textContent = wide;
-    narrowest.value.textContent = narrow;
+    const length = meters(at.ellipse.major);
+    const across = meters(at.ellipse.minor);
+    halfLength.value.textContent = length;
+    halfWidth.value.textContent = across;
+    drawSize(moving.size, at, length);
     heading.value.textContent = degrees(at.yawSd);
     clock.textContent = seconds(timeS);
     slider.value = String(timeS);
-    slider.setAttribute("aria-valuetext", `${seconds(timeS)}. Ellipse ${wide} by ${narrow}.`);
+    slider.setAttribute("aria-valuetext", `${seconds(timeS)}. Ellipse half-length ${length}, half-width ${across}.`);
     stage.setAttribute(
       "aria-label",
-      `Top view of the robot ${seconds(timeS)} after its last GPS fix, driving ${motion === "straight" ? "straight" : "in a left turn"}. Its 95% position ellipse is ${wide} across and ${narrow} deep.`,
+      `Top view of the robot ${seconds(timeS)} after its last GPS fix, driving ${motion === "straight" ? "straight" : "in a left turn"}. Its 95% position ellipse has a half-length of ${length} and a half-width of ${across}.`,
     );
   }
 
@@ -432,13 +448,7 @@ export function mountPredict(root: HTMLElement, app: App): Mounted {
     stop();
     setTime(best / GYRO_HZ);
   };
-  stage.addEventListener("pointerdown", (event) => {
-    stage.setPointerCapture(event.pointerId);
-    drag(event);
-  });
-  stage.addEventListener("pointermove", (event) => {
-    if (stage.hasPointerCapture(event.pointerId)) drag(event);
-  });
+  dragSideways(stage, { read: () => timeS, restore: setTime, apply: drag });
 
   // -------------------------------------------------------------- lifecycle
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
