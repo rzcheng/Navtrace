@@ -1,0 +1,524 @@
+/*
+ * Compare view. The stage is one strip of road with a white sign across the
+ * top of each pane. From 960px this view scrolls inside the window and the
+ * timeline stays docked at the bottom.
+ */
+.compare {
+  background: var(--paper);
+}
+.compare-page {
+  display: flex;
+  flex-direction: column;
+}
+.compare [hidden] {
+  display: none;
+}
+
+/* ------------------------------------------------------------- top controls */
+.compare-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--gap-3) var(--gap-5);
+  padding: var(--gap-4) var(--gap-5);
+}
+.compare-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--gap-4);
+}
+.compare-title h1 {
+  font-size: var(--step-2);
+  line-height: 1.15;
+}
+.compare-seed {
+  display: grid;
+  grid-template-columns: auto 124px auto;
+  align-items: center;
+  gap: var(--gap-1) var(--gap-2);
+}
+.compare-seed label {
+  font-weight: 700;
+}
+.compare-seed input {
+  width: 100%;
+  font-family: var(--mono);
+}
+.compare-seed input[aria-invalid] {
+  border-color: var(--bad);
+  background: var(--bad-soft);
+}
+.compare-seed .controls-error {
+  grid-column: 1 / -1;
+}
+.compare-scenarios {
+  display: flex;
+  grid-column: 1 / -1;
+}
+.compare-scenarios .btn {
+  flex: 1 1 auto;
+  padding: 2px var(--gap-3) 0;
+  border-radius: 0;
+  line-height: 1.15;
+}
+.compare-scenarios .btn + .btn {
+  margin-left: -1.5px;
+}
+.compare-scenarios .btn:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+.compare-scenarios .btn:last-child {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+.compare-scenarios .btn:focus-visible {
+  z-index: 1;
+}
+.compare-scenario-select,
+.compare-pair {
+  display: none;
+}
+.compare-said {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--gap-3);
+}
+.compare-said .tag-live {
+  flex: none;
+}
+.compare-sentence {
+  max-width: none;
+  font-size: var(--step-1);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.compare-note {
+  grid-column: 1 / -1;
+  max-width: none;
+}
+.compare-link {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 700 var(--step--1) / 1.5 var(--font);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+
+/* -------------------------------------------------------------------- stage */
+.compare-stage {
+  /* Height of the sign over each pane; the stage frames the track below it. */
+  --stage-inset-top: 96px;
+  flex: none;
+  height: clamp(340px, 46dvh, 560px);
+}
+.compare-head {
+  position: absolute;
+  z-index: 1;
+  height: 96px;
+  padding: 10px var(--gap-5) 0;
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+  /* Covers the sliver a fractional pane width can leave beside the sign. */
+  box-shadow: 1px 0 0 var(--paper);
+}
+.compare-head-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--gap-3);
+  white-space: nowrap;
+}
+.compare-head h2,
+.compare-method {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-2);
+}
+.compare-head h2 {
+  font-size: var(--step-1);
+  line-height: 1.3;
+  letter-spacing: 0;
+}
+.compare .path-key {
+  flex: none;
+  margin-top: -3px;
+}
+.compare-verdict {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: var(--step--1);
+  text-overflow: ellipsis;
+}
+.compare-verdict[data-outside] {
+  color: var(--bad);
+  font-weight: 700;
+}
+.compare-head dl {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  gap: var(--gap-3);
+  margin: 6px 0 0;
+}
+.compare-head dt {
+  color: var(--ink-2);
+  font-size: var(--step--1);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.compare-head dd {
+  margin: 0;
+  font-size: var(--step-1);
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.compare-head .compare-error {
+  font-weight: 800;
+}
+
+.compare-cameras {
+  position: absolute;
+  z-index: 1;
+  right: var(--gap-3);
+  bottom: var(--gap-3);
+  display: flex;
+  border-radius: var(--radius);
+  background: var(--tarmac-deep);
+  overflow: hidden;
+}
+.compare-cameras button {
+  min-width: 56px;
+  min-height: var(--target);
+  padding: 3px var(--gap-3) 0;
+  border: 0;
+  background: none;
+  color: var(--paint);
+  font: 600 var(--step-0) / 1 var(--font);
+  cursor: pointer;
+}
+.compare-cameras button:hover {
+  background: var(--tarmac);
+}
+.compare-cameras button[aria-pressed="true"] {
+  background: var(--paint);
+  color: var(--ink);
+}
+.compare-cameras button:focus-visible {
+  outline-color: var(--signal);
+  outline-offset: -3px;
+}
+
+/* --------------------------------------------------------- timeline, charts */
+.compare-timeline {
+  border-block: 1px solid var(--line);
+  background: var(--paper);
+}
+.compare-timeline .timeline {
+  padding-inline: var(--gap-5);
+}
+.compare-caption {
+  max-width: 110ch;
+  padding: var(--gap-3) var(--gap-5) 0;
+}
+.compare-charts {
+  display: grid;
+  gap: var(--gap-5);
+  padding: var(--gap-5);
+}
+.compare-bracket {
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ results */
+.compare-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--gap-6);
+  padding: var(--gap-4) var(--gap-5) var(--gap-6);
+}
+.compare-results > section {
+  display: grid;
+  align-content: start;
+  gap: var(--gap-3);
+}
+.compare-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-1) var(--gap-3);
+}
+.compare-heading h2 {
+  font-size: var(--step-2);
+}
+.compare-table th {
+  font-weight: 600;
+  line-height: 1.3;
+}
+.compare-table thead th {
+  border-bottom: 1.5px solid var(--ink);
+  font-weight: 700;
+  vertical-align: bottom;
+}
+.compare-table :is(th, td):first-child {
+  padding-left: 0;
+}
+.compare-table :is(th, td):last-child {
+  padding-right: 0;
+}
+.compare-table td {
+  white-space: nowrap;
+}
+.compare-short {
+  display: none;
+}
+.compare-sub {
+  display: block;
+  margin-top: 5px;
+  color: var(--ink-2);
+  font-size: var(--step--1);
+  font-weight: 400;
+}
+
+/* The published range is a dark bar; this run is a yellow diamond. */
+.compare-published {
+  display: grid;
+  gap: var(--gap-4);
+}
+.compare-range {
+  display: grid;
+  font-size: var(--step--1);
+}
+.compare-range-row {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  align-items: center;
+}
+.compare-track {
+  position: relative;
+  height: 28px;
+}
+.compare-track > *,
+.compare-range-key span > span {
+  position: absolute;
+}
+.compare-tick {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line);
+}
+.compare-span {
+  top: 10px;
+  height: 8px;
+  min-width: 3px;
+  border-radius: 1px;
+  background: var(--ink-3);
+}
+.compare-median {
+  top: 5px;
+  width: 3px;
+  height: 18px;
+  margin-left: -1.5px;
+  background: var(--ink);
+}
+.compare-now {
+  top: 8px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border: 1.5px solid var(--ink);
+  background: var(--signal);
+  transform: rotate(45deg);
+}
+.compare-range-axis {
+  color: var(--ink-2);
+}
+.compare-tick-label {
+  top: 4px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.compare-range-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-1) var(--gap-5);
+  margin-top: var(--gap-2);
+}
+.compare-range-key > span {
+  position: relative;
+  padding-left: 28px;
+  line-height: 28px;
+}
+.compare-range-key .compare-now {
+  margin-left: 4px;
+}
+.compare-range-key .compare-span {
+  width: 20px;
+}
+.compare-reruns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-2);
+  padding-top: var(--gap-3);
+  border-top: 1px solid var(--line);
+}
+.compare-reruns p {
+  flex: 1 1 260px;
+}
+
+/* ------------------------------------------------------- docked from 960px */
+@media (min-width: 960px) {
+  .compare {
+    height: 100%;
+    overflow: hidden auto;
+  }
+  .compare-timeline {
+    position: sticky;
+    z-index: 4;
+    bottom: 0;
+    order: 1;
+    border-bottom: 0;
+  }
+}
+/* On a short window a docked timeline would leave too little to look at. */
+@media (min-width: 960px) and (max-height: 619px) {
+  .compare-timeline {
+    position: static;
+    order: 0;
+  }
+}
+
+/* ------------------------------------------------------------------- tablet */
+@media (min-width: 1100px) and (max-width: 1279px) {
+  .compare-head {
+    padding-inline: var(--gap-3);
+  }
+}
+@media (max-width: 1099px) {
+  .compare-results {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .compare-head {
+    padding-inline: var(--gap-3);
+  }
+}
+@media (min-width: 720px) and (max-width: 1099px) {
+  /* Three narrow signs: the verdict moves to a line of its own. */
+  .compare-stage {
+    --stage-inset-top: 148px;
+    height: 412px;
+  }
+  .compare-head {
+    height: 148px;
+  }
+  .compare-head-top {
+    display: grid;
+    gap: 0;
+  }
+  .compare-head dl {
+    grid-template-columns: auto auto;
+    justify-content: space-between;
+    gap: 0 var(--gap-2);
+  }
+}
+
+/* -------------------------------------------------------------------- phone */
+@media (max-width: 719px) {
+  .compare-top {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--gap-4);
+  }
+  .compare-scenarios {
+    display: none;
+  }
+  .compare-scenario-select {
+    display: grid;
+  }
+  .compare-scenario-select select {
+    width: 100%;
+    font-weight: 700;
+  }
+  .compare-seed {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    order: 1;
+  }
+  .compare-said {
+    flex-direction: column;
+    align-items: start;
+    gap: var(--gap-2);
+    order: 2;
+  }
+  .compare-note {
+    order: 3;
+  }
+  .compare-pair {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--gap-3);
+    padding: 0 var(--gap-4) var(--gap-3);
+  }
+  .compare-stage {
+    --stage-inset-top: 88px;
+    height: 520px;
+  }
+  .compare-head {
+    height: 88px;
+    padding: 8px var(--gap-4) 0;
+  }
+  .compare-head dl {
+    grid-template-columns: repeat(3, auto);
+    justify-content: space-between;
+    gap: var(--gap-2);
+    margin-top: 3px;
+  }
+  .compare-cameras {
+    right: var(--gap-2);
+    bottom: var(--gap-2);
+  }
+  .compare-timeline .timeline {
+    padding-inline: var(--gap-4);
+  }
+  .compare-caption {
+    padding-inline: var(--gap-4);
+  }
+  .compare-charts {
+    padding: var(--gap-4);
+  }
+  .compare-results {
+    padding: var(--gap-4) var(--gap-4) var(--gap-6);
+  }
+  .compare-table :is(th, td) {
+    padding-inline: 4px;
+    font-size: var(--step--1);
+  }
+  .compare-table td {
+    white-space: normal;
+  }
+  .compare-long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .compare-short {
+    display: inline;
+  }
+  /* The line sample sits above the short name, so three columns fit. */
+  .compare-table thead .compare-method {
+    display: inline-grid;
+    justify-items: end;
+    gap: 6px;
+  }
+  .compare-range-row {
+    grid-template-columns: 104px minmax(0, 1fr);
+  }
+}
