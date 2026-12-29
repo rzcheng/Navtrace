@@ -1,6 +1,6 @@
 import type { GpsOffset, Outage, ScenarioSpec } from "../core/contract.ts";
 import { DURATION_US } from "../core/contract.ts";
-import { MAX_OFFSET_M, STEP_US, faultLabel, faultRange, toSeconds } from "./timeline-model.ts";
+import { MAX_OFFSET_M, STEP_US, faultName, faultRange, toSeconds } from "./timeline-model.ts";
 
 /** What a fault button did: the new faults, or only the reason it did nothing. */
 export interface FaultEdit {
@@ -21,8 +21,8 @@ export const canStartFault = (startUs: number) => startUs < DURATION_US;
 
 export const NO_SHIFT = "The shift is 0 m, so nothing would change.";
 export const OFFSET_LIMITS = `Use a distance from \u2212${MAX_OFFSET_M} to ${MAX_OFFSET_M} m.`;
-const TOO_LATE = "No GPS fixes are left after the playhead. Move it back first.";
-const at = (us: number) => `${toSeconds(us).toFixed(1)} s`;
+export const TOO_LATE = "Move the playhead back to add a fault.";
+export const SEED_HELP = "Use a whole number, 0 or higher.";
 const overlaps = (a: Outage, b: Outage) => a.startUs < b.endUs && b.startUs < a.endUs;
 
 /** Joins outages that overlap or touch. */
@@ -53,11 +53,11 @@ export function dropGps(faults: Faults, startUs: number, durationS: number): Fau
   if (!canStartFault(startUs)) return { faults: null, message: TOO_LATE };
   const added = span(startUs, durationS);
   if (faults.outages.some((o) => o.startUs <= added.startUs && added.endUs <= o.endUs)) {
-    return { faults: null, message: `GPS is already removed from ${range(added)}. Nothing changed.` };
+    return { faults: null, message: `GPS is already dropped, ${range(added)}.` };
   }
   return {
     faults: { outages: mergeOutages([...faults.outages, added]), offsets: faults.offsets },
-    message: `GPS removed from ${range(added)}.`,
+    message: `GPS dropped, ${range(added)}.`,
   };
 }
 
@@ -79,17 +79,25 @@ export function addOffset(
   const outages = mergeOutages(faults.outages);
   const covering = outages.find((o) => o.startUs <= added.startUs && added.endUs <= o.endUs);
   if (covering) {
-    return {
-      faults: null,
-      message: `GPS is already removed from ${range(covering)}, so there is no fix to move. Nothing changed.`,
-    };
+    return { faults: null, message: `No fix to move: GPS is dropped, ${range(covering)}.` };
   }
-  const label = faultLabel({ kind: "offset", ...added });
-  const where = spike ? `at ${at(startUs)}` : `from ${range(added)}`;
+  const name = faultName({ kind: "offset", ...added });
   const next = { outages: faults.outages, offsets: [...cutOffsets(faults.offsets, added), added] };
-  if (faultKey(next) === faultKey(faults)) return { faults: null, message: `${label} is already there ${where}. Nothing changed.` };
-  const partly = outages.some((o) => overlaps(o, added)) ? " GPS is missing for part of that time." : "";
-  return { faults: next, message: `${label} added ${where}.${partly}` };
+  if (faultKey(next) === faultKey(faults)) return { faults: null, message: `That ${name.toLowerCase()} is already there.` };
+  const when = spike ? `at ${toSeconds(startUs).toFixed(1)} s` : range(added);
+  // One remark at most, so the answer keeps to its two lines.
+  const partly = outages.some((o) => overlaps(o, added)) ? " GPS is dropped for part of it." : "";
+  return { faults: next, message: `${name} added${spike ? "" : ","} ${when}.${replaced(faults.offsets, added) || partly}` };
+}
+
+/** Says which older offsets a new one took fixes from. */
+function replaced(offsets: readonly GpsOffset[], added: Outage): string {
+  const hit = offsets.filter((offset) => overlaps(offset, added));
+  if (hit.length === 0) return "";
+  if (hit.length > 1) return ` It replaces ${hit.length} older shifts.`;
+  const older = hit[0]!;
+  const whole = added.startUs <= older.startUs && older.endUs <= added.endUs;
+  return ` It replaces ${whole ? "" : "part of "}the older ${faultName({ kind: "offset", ...older }).toLowerCase()}.`;
 }
 
 function span(startUs: number, durationS: number): Outage {

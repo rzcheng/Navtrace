@@ -12,7 +12,7 @@ import { M2_RMSE, docUrl, shown } from "../data/published.ts";
 import { nearestDecisionIndex, positionSettling } from "../metrics/metrics.ts";
 import { createStage, layoutPanes } from "../scene/stage.ts";
 import { numberField } from "../ui/controls-fields.ts";
-import { isSeed, randomSeed } from "../ui/controls-model.ts";
+import { SEED_HELP, isSeed, randomSeed } from "../ui/controls-model.ts";
 import { el } from "../ui/dom.ts";
 import { degrees, fixed, meters } from "../ui/format.ts";
 import { IDENTITY } from "../ui/identity.ts";
@@ -24,6 +24,10 @@ import { EXAMPLE, openExample } from "./opening.ts";
 const PHONE = "(max-width: 719px)";
 /** At most about 15 updates a second, which is as fast as digits can be read. */
 const UPDATE_MS = 66;
+/** Height of a chart's drawing, the least that still reads, and what stands above it. */
+const CHART_PX = 190;
+const CHART_MIN_PX = 110;
+const CHART_HEAD_PX = 36;
 const NOISE_KEYS = ["gpsNoiseStdM", "wheelNoiseStdMps", "gyroNoiseStdRadps", "gyroBiasRadps"] as const;
 /** Two EKFs that never come further apart than this look the same on the track. */
 const ALIKE_M = 1;
@@ -137,7 +141,7 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
     min: 0,
     max: Number.MAX_SAFE_INTEGER,
     value: before.spec.seed,
-    help: "Use a whole number, 0 or higher.",
+    help: SEED_HELP,
     check: isSeed,
   });
   seedField.input.step = "1";
@@ -294,7 +298,7 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
   const reruns = el(
     "div",
     { class: "compare-reruns", role: "group", "aria-labelledby": "compare-reruns-title" },
-    el("p", { id: "compare-reruns-title" }, "Reproduce a study seed, not new evidence"),
+    el("p", { id: "compare-reruns-title" }, "Study seeds ", el("span", { class: "compare-again" }, "Reproduction")),
     ...seedButtons,
   );
 
@@ -317,7 +321,7 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
     el(
       "section",
       { "aria-labelledby": "compare-study-title" },
-      el("div", { class: "compare-heading" }, el("h2", { id: "compare-study-title" }, "Beside the published study")),
+      el("div", { class: "compare-heading" }, el("h2", { id: "compare-study-title" }, "Position RMSE")),
       publishedBox,
       reruns,
     ),
@@ -332,7 +336,7 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
         ...METHODS.map((id) => el("td", {}, keepUnit(value(result.methods[id], id)))),
       );
     const share = (part: number, total: number, id: MethodId) =>
-      id === "dr" ? "no GPS" : total === 0 ? "none sent" : `${part} of ${total}`;
+      id === "dr" ? "no GPS" : total === 0 ? "none" : `${part} of ${total}`;
     const settled = (errors: Float64Array, window: Preset["recoveryWindows"][number]) => {
       const s = positionSettling(errors, window, SETTLING.limitM, SETTLING.dwellUs);
       if (s.status === "within_limit_at_return") return "already settled";
@@ -385,7 +389,7 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
         el(
           "tr",
           {},
-          el("th", { scope: "col" }, "Position RMSE"),
+          el("th", { scope: "col" }, "Method"),
           el("th", { scope: "col" }, live(), el("span", { class: "compare-sub" }, `Seed ${spec.seed}`)),
           el("th", { scope: "col" }, study(), el("span", { class: "compare-sub" }, `Median [range], ${M2_SEEDS.length} seeds`)),
         ),
@@ -442,19 +446,35 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
   );
   root.append(page);
 
+  let errorPx = 0;
+  let error: Mounted | null = null;
+
+  /** Between the panes and the docked timeline, so all three lines show at first look. */
+  function fitErrorChart(): void {
+    const docked = getComputedStyle(timeline).position === "sticky";
+    const free = page.clientHeight - timeline.offsetHeight - errorChart.offsetTop - CHART_HEAD_PX;
+    const px = docked && free >= CHART_MIN_PX ? Math.min(CHART_PX, free) : CHART_PX;
+    if (px === errorPx) return;
+    errorPx = px;
+    error?.destroy();
+    error = mountChart(errorChart, app, { chart: "error", methods: METHODS, height: px });
+    errorChart.querySelector(".charts-head")!.prepend(live());
+  }
+
   buildStage();
   const sizes = new ResizeObserver(() => {
     placeHeads();
     // Keyboard focus stops clear of the docked timeline, which grows with its lanes.
     page.style.setProperty("--compare-dock", `${timeline.offsetHeight}px`);
+    fitErrorChart();
   });
-  sizes.observe(stageRoot);
+  for (const node of [page, top, stageRoot]) sizes.observe(node);
   sizes.observe(timeline);
   phone.addEventListener("change", buildStage);
   parts.push(mountTimeline(timeline, app));
-  parts.push(mountChart(errorChart, app, { chart: "error", methods: METHODS, height: 190 }));
-  errorChart.querySelector(".charts-head")!.prepend(live());
-  parts.push(mountChart(nisChart, app, { chart: "nis", methods: ["ekf", "gated"], height: 190 }));
+  parts.push(mountChart(nisChart, app, { chart: "nis", methods: ["ekf", "gated"], height: CHART_PX }));
+  nisChart.querySelector(".charts-head")!.prepend(live());
+  fitErrorChart();
 
   // --------------------------------------------------------------- updates
 
@@ -561,7 +581,7 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
       );
     } else if (other) {
       parts.push(
-        "One case only. See also ",
+        "Opposite case: ",
         link(app.presetById(other.id).label, () => showCase(other.id, other.timeS)),
       );
     }
@@ -576,6 +596,7 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
       sizes.disconnect();
       phone.removeEventListener("change", buildStage);
       for (const part of parts) part.destroy();
+      error?.destroy();
       stage?.destroy();
       page.remove();
       const { followed, showEllipses, showGps } = before;
@@ -593,8 +614,8 @@ interface RangeRow {
 }
 
 /**
- * The published range as a dark bar and this run as a yellow diamond, on a log
- * scale in meters. The table above holds the same numbers as text.
+ * The published range as a dark bar and this run as a yellow pointer above it,
+ * on a log scale in meters. The table above holds the same numbers as text.
  */
 function rangePlot(rows: readonly RangeRow[]): HTMLElement {
   const all = rows.flatMap((r) => [r.now, r.low, r.high]).filter((v) => v > 0);

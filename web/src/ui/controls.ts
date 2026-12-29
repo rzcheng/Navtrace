@@ -13,6 +13,8 @@ import type { FaultEdit } from "./controls-model.ts";
 import {
   NO_SHIFT,
   OFFSET_LIMITS,
+  SEED_HELP,
+  TOO_LATE,
   addOffset,
   canStartFault,
   describeOffset,
@@ -31,8 +33,8 @@ type Faults = Pick<ScenarioSpec, "outages" | "offsets">;
 type TabId = "faults" | "noise" | "seed";
 
 const FAULT_SECONDS = 10;
-/** A new message lets the second click of a double click through to the button. */
-const DOUBLE_CLICK_MS = 500;
+/** How long an answer stays before the start time may take its place again. */
+const ANSWER_MS = 4000;
 
 /** Simulator settings only. Nothing here reaches the filter's own tuning. */
 const NOISE: { key: NoiseKey; id: string; label: string; unit: string; min: number; max: number; step: number }[] = [
@@ -75,7 +77,8 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
   // --------------------------------------------------------------- faults
 
   const startTime = el("strong", { class: "controls-start-time" });
-  const startLine = el("p", { class: "controls-start" });
+  // Two lines are kept for it, so an answer moves nothing below.
+  const startLine = el("p", { class: "controls-start", tabindex: -1 });
 
   const secondsHelp = `Use a duration from 0.2 to ${DURATION_S} s.`;
   const duration = (id: string, label: string) =>
@@ -97,7 +100,7 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
     east.write(dx);
     north.write(dy);
     showVector(dx, dy);
-    clearRefusal();
+    clearAnswer();
   });
   const readVector = () => {
     const dx = east.read();
@@ -110,112 +113,79 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
   for (const { input } of [east, north]) input.addEventListener("input", readVector);
   for (const field of [dropFor, offsetFor]) field.input.addEventListener("change", () => field.read());
 
-  // The visible message moves to the button it answers. Screen readers follow a
-  // region that stays put, because one that moves may not be announced.
+  // Screen readers follow a region of their own, not the start time in playback.
   const announcer = el("p", { class: "visually-hidden", role: "status" });
-  const said = el("p", { class: "controls-said", tabindex: -1 });
   const undoButton = el("button", { class: "btn", type: "button", onclick: undo }, "Undo");
-  const playButton = el("button", { class: "btn", type: "button", onclick: watchIt }, "Play from here");
-  const saidButtons = el("div", { class: "controls-said-buttons", hidden: true }, playButton, undoButton);
-  const saidBox = el("div", { class: "controls-said-box", hidden: true }, said, saidButtons);
+  const clearButton = el("button", { class: "btn", type: "button", onclick: clearFaults }, "Clear faults");
   /** The last change made here, kept only while the faults still match it. */
-  let last: { before: Faults; afterKey: string; message: string; canPlay: boolean } | null = null;
-  let refused = false;
-  let settling = 0;
+  let last: { before: Faults; afterKey: string } | null = null;
+  /** What the last button did, shown where the start time stands. */
+  let answer = "";
+  let answeredAt = 0;
 
-  /** Shows a message under `row`, or where the last one was. */
-  function say(message: string, row?: HTMLElement): void {
-    if (row) {
-      if (row.nextElementSibling !== saidBox) row.after(saidBox);
-      saidBox.dataset.new = "";
-      clearTimeout(settling);
-      settling = window.setTimeout(() => delete saidBox.dataset.new, DOUBLE_CLICK_MS);
-    }
-    said.textContent = message;
+  function showStart(): void {
+    const startUs = nextFixUs(app.store.get().timeS);
+    if (answer) startLine.textContent = answer;
+    else if (canStartFault(startUs)) {
+      startTime.textContent = `${toSeconds(startUs).toFixed(1)} s`;
+      if (!startTime.isConnected) startLine.replaceChildren("Start at ", startTime);
+    } else startLine.textContent = TOO_LATE;
+  }
+
+  function say(message: string): void {
+    answer = message;
+    answeredAt = performance.now();
     // Blank first, so repeating the same message is still read out.
     announcer.textContent = "";
     announcer.textContent = message;
-    saidBox.hidden = message === "";
-    undoButton.hidden = !last;
-    undoButton.textContent = refused ? "Undo last" : "Undo";
-    playButton.hidden = !last?.canPlay || app.store.get().playing;
+    showStart();
     showButtons();
-    if (row) uncover(row);
   }
 
-  /**
-   * Stuck to the bottom edge, the message can lie on the row that was pressed.
-   * Scrolling by just the shortfall puts the row directly above it.
-   */
-  function uncover(row: HTMLElement): void {
-    const scroller = scrollerOf(panel);
-    const isPage = scroller === document.scrollingElement;
-    const edge = (isPage ? 0 : scroller.getBoundingClientRect().top) + scroller.clientHeight;
-    const gap = parseFloat(getComputedStyle(saidBox.parentElement!).rowGap) || 0;
-    const margin = parseFloat(getComputedStyle(saidBox).bottom) || 0;
-    const short = row.getBoundingClientRect().bottom + gap + saidBox.offsetHeight + margin - edge;
-    if (short > 0) scroller.scrollBy({ top: short, behavior: "instant" });
+  function clearAnswer(): void {
+    if (!answer) return;
+    answer = "";
+    showStart();
   }
 
-  const showButtons = () => {
-    saidButtons.hidden = undoButton.hidden && playButton.hidden;
-  };
-
-  /** Says why nothing happened. An earlier change can still be undone. */
-  function refuse(message: string, row: HTMLElement): void {
-    refused = true;
-    say(message, row);
+  function showButtons(): void {
+    const { activeElement } = document;
+    undoButton.disabled = last === null;
+    clearButton.disabled = listFaults(spec()).length === 0;
+    // A button that has just switched itself off would drop the keyboard focus.
+    const spent = [undoButton, clearButton].some((button) => button === activeElement && button.disabled);
+    if (spent) startLine.focus({ preventScroll: true });
   }
 
-  /** Drops a message that no longer applies, but never one that can be undone. */
-  function clearRefusal(): void {
-    if (last && !refused) return;
-    refused = false;
-    if (said.textContent) say(last?.message ?? "");
-  }
-
-  function setFaults(faults: Faults, message: string, row: HTMLElement, canPlay: boolean): void {
+  function setFaults(faults: Faults, message: string): void {
     const before = { outages: spec().outages, offsets: spec().offsets };
-    last = null;
-    refused = false;
     app.setSpec(faults);
-    last = { before, afterKey: faultKey(spec()), message, canPlay };
-    say(message, row);
+    last = { before, afterKey: faultKey(spec()) };
+    say(message);
   }
 
-  function apply(edit: FaultEdit, row: HTMLElement): void {
-    if (edit.faults) setFaults(edit.faults, edit.message, row, true);
-    else refuse(edit.message, row);
+  function apply({ faults, message }: FaultEdit): void {
+    if (faults) setFaults(faults, message);
+    else say(message);
   }
 
   function undo(): void {
     if (!last) return;
     const { before } = last;
     last = null;
-    refused = false;
     app.setSpec(before);
     say("Undone.");
-    said.focus({ preventScroll: true });
   }
 
-  function watchIt(): void {
-    app.play();
-    // On a phone the track has been scrolled away, so go back up to it.
-    const stage = document.querySelector(".stage");
-    if (stage && stage.getBoundingClientRect().bottom <= 0) {
-      window.scrollTo({ top: 0 });
-      document.querySelector<HTMLElement>(".timeline-play")?.focus({ preventScroll: true });
-    } else said.focus({ preventScroll: true });
+  function clearFaults(): void {
+    setFaults({ outages: [], offsets: [] }, "GPS faults cleared.");
   }
 
-  function add(durationS: number | "one fix", row: HTMLElement): void {
+  function add(durationS: number | "one fix"): void {
     const vector = readVector();
     if (!vector) return (east.read() === null ? east : north).input.focus();
-    if (vector.dx === 0 && vector.dy === 0) {
-      refuse(NO_SHIFT, row);
-      return;
-    }
-    apply(addOffset(spec(), nextFixUs(app.store.get().timeS), durationS, vector.dx, vector.dy), row);
+    if (vector.dx === 0 && vector.dy === 0) return say(NO_SHIFT);
+    apply(addOffset(spec(), nextFixUs(app.store.get().timeS), durationS, vector.dx, vector.dy));
   }
 
   const faultButton = (name: string, spoken: string, icon: SVGElement) =>
@@ -224,27 +194,21 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
   dropButton.addEventListener("click", () => {
     const durationS = dropFor.read();
     if (durationS === null) return dropFor.input.focus();
-    apply(dropGps(spec(), nextFixUs(app.store.get().timeS), durationS), dropRow);
+    apply(dropGps(spec(), nextFixUs(app.store.get().timeS), durationS));
   });
   const spikeButton = faultButton("Spike", "Add a spike", fixRow([0, 0, 0, 1, 0, 0]));
-  spikeButton.addEventListener("click", () => add("one fix", spikeRow));
+  spikeButton.addEventListener("click", () => add("one fix"));
   const offsetButton = faultButton("Offset", "Add an offset", fixRow([0, 0, 1, 1, 1, 1]));
   offsetButton.addEventListener("click", () => {
     const durationS = offsetFor.read();
     if (durationS === null) return offsetFor.input.focus();
-    add(durationS, offsetRow);
+    add(durationS);
   });
-  const clearButton = el("button", { class: "btn", type: "button" }, "Clear faults");
-  clearButton.addEventListener("click", () => {
-    if (listFaults(spec()).length === 0) refuse("There are no faults to clear.", footRow);
-    else setFaults({ outages: [], offsets: [] }, "All GPS faults cleared.", footRow, false);
-  });
-
   const action = (button: HTMLElement, ...rest: (Node | string)[]) =>
     el("div", { class: "controls-action" }, button, el("div", { class: "controls-action-rest" }, ...rest));
   const dropRow = action(dropButton, dropFor.label, dropFor.input, "s");
-  const spikeRow = action(spikeButton, "1 fix");
-  const offsetRow = action(offsetButton, offsetFor.label, offsetFor.input, "s");
+  const spikeRow = action(spikeButton, "1 fix", pad.mark());
+  const offsetRow = action(offsetButton, offsetFor.label, offsetFor.input, "s", pad.mark());
 
   // ---------------------------------------------------------- noise, seed
 
@@ -264,7 +228,7 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
     min: 0,
     max: Number.MAX_SAFE_INTEGER,
     value: spec().seed,
-    help: `Use a whole number from 0 to ${Number.MAX_SAFE_INTEGER}.`,
+    help: SEED_HELP,
     check: isSeed,
   });
   seedField.input.step = "1";
@@ -282,7 +246,7 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
     el("button", { class: "btn", type: "button", value: seed, onclick: () => setSeed(seed) }, String(seed));
   const picks = [pick(DEVELOPMENT_SEED), ...M2_SEEDS.map(pick)];
 
-  const resetButton = el("button", { class: "btn controls-reset", type: "button" }, "Reset to defaults");
+  const resetButton = el("button", { class: "btn", type: "button", "aria-label": "Reset all to defaults" }, "Reset all");
   resetButton.addEventListener("click", () => {
     app.setSpec(DEFAULT_SPEC);
     // Also restore boxes whose refused text never reached the spec.
@@ -296,7 +260,7 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
     resetSaid.textContent = "Faults, noise and seed are back to the project's defaults.";
   });
   const resetSaid = el("p", { class: "visually-hidden", role: "status" });
-  const footRow = el("div", { class: "controls-foot-row" }, clearButton, resetButton);
+  const footRow = el("div", { class: "controls-foot-row" }, clearButton, undoButton, resetButton);
 
   // ----------------------------------------------------------------- tabs
 
@@ -390,7 +354,7 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
       button.tabIndex = chosen ? 0 : -1;
       body.hidden = !chosen;
       if (!chosen) continue;
-      clearButton.hidden = each !== "faults";
+      clearButton.hidden = undoButton.hidden = each !== "faults";
       if (focus) button.focus({ preventScroll: true });
       // Start at the top of the new settings if the last ones were scrolled.
       const hiddenPx = tabRow.getBoundingClientRect().bottom - body.getBoundingClientRect().top;
@@ -433,7 +397,6 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
     el("div", { class: "controls-more" }),
   );
   root.append(panel);
-  dropRow.after(saidBox);
   select("faults");
 
   // A shadow along the bottom edge says that there is more below.
@@ -446,18 +409,9 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
   stops.push(
     app.store.watch(
       (s) => nextFixUs(s.timeS),
-      (startUs) => {
-        if (canStartFault(startUs)) {
-          startTime.textContent = `${toSeconds(startUs).toFixed(1)} s`;
-          if (!startTime.isConnected) startLine.replaceChildren("Start at ", startTime);
-        } else startLine.textContent = "Move the playhead back to add a fault.";
-      },
-    ),
-    app.store.watch(
-      (s) => s.playing,
-      (playing) => {
-        if (playing) playButton.hidden = true;
-        showButtons();
+      () => {
+        if (performance.now() - answeredAt >= ANSWER_MS) answer = "";
+        showStart();
       },
     ),
     app.store.watch(
@@ -477,12 +431,10 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
         faultNote.textContent = faults.length === 0 ? "None" : faults.length === 1 ? "1 fault" : `${faults.length} faults`;
         const noiseChanged = NOISE.some(({ key }) => current[key] !== DEFAULT_SPEC[key]);
         noiseNote.textContent = noiseChanged ? "Changed" : "Default";
-        // Faults edited elsewhere, such as on the timeline, end the message.
-        if (last && faultKey(current) !== last.afterKey) {
-          last = null;
-          refused = false;
-        }
-        clearRefusal();
+        // Faults edited elsewhere, such as on the timeline, can be undone there.
+        if (last && faultKey(current) !== last.afterKey) last = null;
+        clearAnswer();
+        showButtons();
         resetSaid.textContent = "";
       },
     ),
@@ -502,12 +454,10 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
   );
   pad.set(first.dx, first.dy);
   showVector(first.dx, first.dy);
-  say("");
 
   return {
     destroy() {
       for (const stop of stops) stop();
-      clearTimeout(settling);
       pad.destroy();
       panel.remove();
     },

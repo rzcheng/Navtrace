@@ -344,6 +344,13 @@
   .lab-left .controls-tabs {
     top: var(--lab-bar);
   }
+  /* Stays in view, because it answers buttons that may be scrolled up to it. */
+  .lab-left .controls-start {
+    position: sticky;
+    z-index: 1;
+    top: var(--lab-bar);
+    background: var(--paper);
+  }
   .lab-end {
     display: block;
     height: 1px;
@@ -442,5 +449,12 @@
 @media (min-width: 960px) and (max-height: 960px) {
   .lab-chart {
     padding-block: 5px 4px;
+  }
+}
+
+/* There the tabs stay in view as well. */
+@media (min-width: 960px) and (min-height: 801px) {
+  .lab-left .controls-start {
+    top: calc(var(--lab-bar) + 72px);
   }
 }

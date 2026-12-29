@@ -153,6 +153,23 @@ input[type="range"] {
   accent-color: var(--ink);
   cursor: pointer;
 }
+/*
+ * Around the handle, because a box around the whole slider cuts through its
+ * numbers. The white gap makes the ring stand out on tarmac too.
+ */
+input[type="range"]:focus-visible {
+  outline: none;
+}
+input[type="range"]:focus-visible::-webkit-slider-thumb {
+  outline: 3px solid var(--ekf);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--paper);
+}
+input[type="range"]:focus-visible::-moz-range-thumb {
+  outline: 3px solid var(--ekf);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--paper);
+}
 
 .scroll-x {
   overflow-x: auto;

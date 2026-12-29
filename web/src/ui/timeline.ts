@@ -48,16 +48,24 @@ export function mountTimeline(root: HTMLElement, app: App, options: TimelineOpti
     app.pause();
     app.seek(target);
   };
-  const button = (label: string, path: string, run: () => void, text?: string) =>
+  const button = (label: string, path: string, run: () => void, mark?: SVGElement) =>
     el(
       "button",
       { class: "btn btn-icon timeline-button", type: "button", "aria-label": label, title: label, onclick: run },
       icon(path) as unknown as Node,
-      text && el("span", { class: "timeline-button-text", "aria-hidden": "true" }, text),
+      mark,
+    );
+  // The ring that marks a GPS fix on the track.
+  const fixMark = () =>
+    svg(
+      "svg",
+      { class: "timeline-fix-mark", viewBox: "0 0 16 16", width: 16, height: 16, "aria-hidden": "true" },
+      svg("circle", { cx: 8, cy: 8, r: 6 }),
+      svg("circle", { cx: 8, cy: 8, r: 1.2 }),
     );
   const toStart = button("Jump to start", TO_START, () => app.seek(0));
-  const previous = button("Previous GPS fix", PREVIOUS, () => step(-1), "Fix");
-  const next = button("Next GPS fix", NEXT, () => step(1), "Fix");
+  const previous = button("Previous GPS fix", PREVIOUS, () => step(-1), fixMark());
+  const next = button("Next GPS fix", NEXT, () => step(1), fixMark());
   next.classList.add("timeline-next");
   const playIcon = svg("path", { d: PLAY });
   const playText = el("span", { class: "timeline-button-text" }, "Play");

@@ -48,7 +48,7 @@ test("the table and headers show this run's own numbers", async ({ lab, page }) 
   }
   await expect(page.getByRole("main")).toContainText("Reproduction of a recording from the M2 study, not new evidence.");
   // The published column is labelled as such and names its report.
-  const study = page.getByRole("region", { name: "Beside the published study" });
+  const study = page.getByRole("region", { name: "Position RMSE" });
   await expect(study.getByText("Published study", { exact: true })).toBeVisible();
   await expect(study.getByRole("link", { name: "docs/m2_results.md" })).toHaveAttribute(
     "href",
@@ -107,4 +107,27 @@ test("compare keeps the tour's moment, but not over the visitor's own run", asyn
   await expect.poll(async () => (await lab.spec()).seed).toBe(70002);
   await nav.getByRole("link", { name: "Compare" }).click();
   await expect.poll(() => lab.spec()).toEqual(own);
+});
+
+test("the whole error chart shows above the timeline, and each chart carries the tag", async ({ lab, page }) => {
+  for (const [width, height] of [
+    [1440, 900],
+    [1440, 800],
+    [1920, 1080],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await lab.open("compare");
+    await lab.preset("nominal");
+    const chart = page.locator('.compare-chart[data-for="error"]');
+    const dock = await lab.timeline.boundingBox();
+    await expect
+      .poll(async () => {
+        const box = (await chart.boundingBox())!;
+        return box.y + box.height - dock!.y;
+      }, `${width} by ${height}`)
+      .toBeLessThanOrEqual(0);
+  }
+  for (const chart of await page.locator(".compare-chart").all()) {
+    await expect(chart.getByText("Live demo", { exact: true })).toBeVisible();
+  }
 });

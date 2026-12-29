@@ -291,9 +291,9 @@ export class Label {
   }
 }
 
-const GPS_WORDS: Record<GpsState, string> = {
+/** "received" has no words: with no filter to answer for it, a fix is nothing to report. */
+const GPS_WORDS: Record<Exclude<GpsState, "received">, string> = {
   accepted: "GPS accepted",
-  received: "GPS",
   missing: "No GPS",
   rejected: "GPS rejected",
 };
@@ -307,7 +307,7 @@ const VERDICT_WORDS: Record<GpsState, string> = {
 
 export const robotSections = (truthName: string, gps: GpsState): LabelSection[] => [
   { text: truthName, fill: "#ffffff", ink: INK },
-  { text: GPS_WORDS[gps], fill: TARMAC, ink: "#ffffff", icon: gps },
+  ...(gps === "received" ? [] : [{ text: GPS_WORDS[gps], fill: TARMAC, ink: "#ffffff", icon: gps }]),
 ];
 
 /** An estimate's sign, with what its filter did to the newest fix if that needs saying. */

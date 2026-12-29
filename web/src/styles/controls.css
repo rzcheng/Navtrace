@@ -5,8 +5,6 @@
   display: flex;
   flex-direction: column;
   background: var(--paper);
-  /* controls.ts places the row beside its message; the browser must not nudge it. */
-  overflow-anchor: none;
 }
 .controls > * {
   padding: 0 var(--gap-4);
@@ -95,12 +93,23 @@
 }
 
 /* ------------------------------------------------------------------ faults */
+/* Room for the longest answer, so the buttons hold still when one appears. */
+.controls-start {
+  display: flex;
+  align-items: center;
+  min-height: 2.7em;
+  line-height: 1.35;
+  white-space: pre-wrap;
+}
+.controls-start:focus {
+  outline: none;
+}
 .controls-start-time {
   font-weight: 800;
 }
 .controls-action {
   display: grid;
-  grid-template-columns: 136px minmax(0, 1fr);
+  grid-template-columns: 132px minmax(0, 1fr);
   align-items: center;
   gap: var(--gap-3);
 }
@@ -120,8 +129,24 @@
   align-items: center;
   gap: var(--gap-2);
 }
+/* The shift set below, beside each button that uses it. */
+.controls-pad-mark {
+  flex: none;
+  margin-left: auto;
+  forced-color-adjust: none;
+}
+.controls-pad-face {
+  fill: var(--tarmac);
+}
+.controls-pad-mark .controls-pad-line {
+  stroke-width: 11;
+}
+.controls-pad-mark .controls-pad-handle {
+  stroke: none;
+}
 .controls-action-rest input {
-  width: 68px;
+  flex: none;
+  width: 60px;
   padding: 0 var(--gap-2);
 }
 .controls-vector {
@@ -183,38 +208,6 @@
   fill: var(--signal);
   stroke: var(--tarmac-deep);
   stroke-width: 2;
-}
-
-.controls-said-box {
-  display: grid;
-  gap: var(--gap-3);
-  /* Under the button it answers, or along the bottom edge if that is hidden. */
-  position: sticky;
-  z-index: 1;
-  bottom: var(--gap-2);
-  padding: var(--gap-3);
-  border: 1.5px solid var(--ink);
-  border-radius: var(--radius);
-  background: var(--paper);
-}
-/* It may have opened under the pointer, halfway through a double click. */
-.controls-said-box[data-new] {
-  pointer-events: none;
-}
-.controls-said {
-  font-weight: 600;
-}
-.controls-said:focus {
-  outline: none;
-}
-.controls-said-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--gap-2);
-}
-/* Tight enough for both to share a line in the narrowest panel. */
-.controls-said-buttons .btn {
-  padding: 0 var(--gap-3);
 }
 
 .controls-unit {
@@ -366,7 +359,7 @@
   gap: var(--gap-2);
 }
 .controls-foot-row .btn {
-  padding: 0 var(--gap-3);
+  padding: 0 10px;
 }
 
 @container controls (min-width: 480px) {
@@ -400,7 +393,7 @@
     opacity: 1;
   }
 }
-/* Short windows need the height for a button together with its message. */
+/* On a short window the tabs scroll away with the rest. */
 @media (min-width: 960px) and (min-height: 801px) {
   .controls .controls-tabs {
     position: sticky;
@@ -410,10 +403,13 @@
   /* Keyboard focus stops clear of the tabs. */
   .controls-body :is(button, input, [tabindex]),
   .controls-foot button {
-    scroll-margin: 84px 0 var(--gap-3);
+    scroll-margin: 128px 0 var(--gap-3);
   }
 }
 @media (min-width: 960px) and (max-height: 800px) {
+  .controls-body :is(button, input, [tabindex]) {
+    scroll-margin: 52px 0 var(--gap-3);
+  }
   .controls .controls-tabs {
     padding-block: var(--gap-2);
   }

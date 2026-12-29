@@ -5,6 +5,8 @@ import { el, svg } from "./dom.ts";
 export interface OffsetPad extends Mounted {
   node: HTMLElement;
   set(dx: number, dy: number): void;
+  /** A small copy of the pad that turns with it, for the buttons that use its shift. */
+  mark(): SVGElement;
 }
 
 /** Distance from the centre to the outer ring, in meters and drawing units. */
@@ -20,6 +22,7 @@ export function offsetPad(onChange: (dx: number, dy: number) => void): OffsetPad
   let pointerId: number | null = null;
 
   const line = svg("line", { class: "controls-pad-line", x1: 0, y1: 0 });
+  const marks: { line: SVGElement; tip: SVGElement }[] = [];
   const handle = svg("circle", { class: "controls-pad-handle", r: 7 });
   const letter = (text: string, x: number, y: number) =>
     svg("text", { class: "controls-pad-letter", x, y, "text-anchor": "middle", "dominant-baseline": "central" }, text);
@@ -59,6 +62,12 @@ export function offsetPad(onChange: (dx: number, dy: number) => void): OffsetPad
     line.setAttribute("y2", String(y));
     handle.setAttribute("cx", String(x));
     handle.setAttribute("cy", String(y));
+    for (const mark of marks) {
+      mark.line.setAttribute("x2", String(x));
+      mark.line.setAttribute("y2", String(y));
+      mark.tip.setAttribute("cx", String(x));
+      mark.tip.setAttribute("cy", String(y));
+    }
     node.setAttribute("aria-valuenow", Math.hypot(dx, dy).toFixed(1));
     node.setAttribute("aria-valuetext", describeOffset(dx, dy));
   }
@@ -119,6 +128,22 @@ export function offsetPad(onChange: (dx: number, dy: number) => void): OffsetPad
       dx = nextX;
       dy = nextY;
       draw();
+    },
+    mark() {
+      const mark = {
+        line: svg("line", { class: "controls-pad-line", x1: 0, y1: 0 }),
+        tip: svg("circle", { class: "controls-pad-handle", r: 14 }),
+      };
+      marks.push(mark);
+      draw();
+      return svg(
+        "svg",
+        { class: "controls-pad-mark", viewBox: "-68 -68 136 136", width: 32, height: 32, "aria-hidden": "true" },
+        svg("circle", { class: "controls-pad-face", r: 68 }),
+        mark.line,
+        svg("circle", { class: "controls-pad-truth", r: 9 }),
+        mark.tip,
+      );
     },
     destroy: () => node.remove(),
   };

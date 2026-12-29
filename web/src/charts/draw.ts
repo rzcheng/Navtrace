@@ -116,7 +116,9 @@ function segment(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: numb
 
 function drawBands(ctx: CanvasRenderingContext2D, { frame, faults, durationS, colors }: Picture): void {
   const height = frame.bottom - frame.top;
-  for (const fault of faults) {
+  // Outages last: a fix that never arrives cannot be moved, so an outage hides an offset.
+  const inOrder = [...faults].sort((a, b) => Number(a.kind === "outage") - Number(b.kind === "outage"));
+  for (const fault of inOrder) {
     const x0 = xAt(frame, durationS, fault.startUs / 1e6);
     // A single-fix spike lasts 0.2 s, so give it a visible sliver.
     const width = Math.max(2, xAt(frame, durationS, fault.endUs / 1e6) - x0);

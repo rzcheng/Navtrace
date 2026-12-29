@@ -33,9 +33,14 @@
 .timeline-button-text {
   line-height: 1;
 }
-.timeline-button:has(.timeline-button-text) {
-  gap: 5px;
-  padding: 0 10px;
+.timeline-button:has(.timeline-fix-mark) {
+  gap: 4px;
+  padding: 0 8px;
+}
+.timeline-fix-mark {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
 }
 .timeline-next {
   flex-direction: row-reverse;
@@ -482,8 +487,8 @@ button.timeline-fault:hover .timeline-fault-body,
   .timeline-short {
     display: inline;
   }
-  .timeline-button:has(.timeline-button-text) {
-    padding: 0;
+  .timeline-button:has(.timeline-fix-mark) {
+    padding: 0 2px;
   }
   .timeline-play {
     min-width: var(--target);

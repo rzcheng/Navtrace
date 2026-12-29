@@ -36,7 +36,7 @@ test("dropping GPS removes the fixes after the playhead and nothing before", asy
   await lab.controls.getByRole("button", { name: "Drop GPS" }).click();
   await lab.settled();
   expect((await lab.spec()).outages).toEqual([{ startUs: 20_200_000, endUs: 30_200_000 }]);
-  await expect(lab.controls).toContainText("GPS removed from 20.2 to 30.2 s.");
+  await expect(lab.controls).toContainText("GPS dropped, 20.2 to 30.2 s.");
 
   const after = await readings(page);
   expect(after).toEqual(before.all.filter(([t]) => t < 20.2 || t >= 30.2));
@@ -157,6 +157,7 @@ test("clearing the faults brings back the untouched recording", async ({ lab }) 
   await lab.controls.getByRole("button", { name: "Clear faults" }).click();
   await lab.settled();
   expect(await lab.spec()).toMatchObject({ outages: [], offsets: [] });
+  await expect(lab.controls.getByRole("button", { name: "Clear faults" })).toBeDisabled();
   await expect(lab.controls.getByLabel("Scenario")).toHaveValue("nominal");
   await expect(lab.faults.getByText("No GPS faults")).toBeVisible();
   expect(await lab.digest()).toBe(nominal);
@@ -193,7 +194,7 @@ test("sensor noise changes the readings and their stated variance", async ({ lab
     expect(await lab.digest(), name).not.toBe(before.digest);
   }
 
-  await lab.controls.getByRole("button", { name: "Reset to defaults" }).click();
+  await lab.controls.getByRole("button", { name: "Reset all to defaults" }).click();
   await lab.settled();
   expect(await lab.digest()).toBe(nominal);
 });
@@ -245,23 +246,29 @@ for (const [width, height] of [
   [1280, 720],
   [1440, 900],
 ] as const) {
-  test(`a message never covers the button it answers, at ${width} by ${height}`, async ({ lab, page }) => {
+  test(`the answer to a fault button moves and covers nothing, at ${width} by ${height}`, async ({ lab, page }) => {
     await page.setViewportSize({ width, height });
     await openNominal(lab, 10);
-    const drop = lab.controls.getByRole("button", { name: "Drop GPS" });
-    await drop.focus();
-    // The second press is refused, with a longer message.
-    for (const message of ["GPS removed from 10.2 to 20.2 s.", "GPS is already removed from 10.2 to 20.2 s."]) {
+    const buttons = ["Drop GPS", "Add a spike", "Add an offset"].map((name) => lab.controls.getByRole("button", { name }));
+    const places = () => Promise.all(buttons.map((button) => button.boundingBox()));
+    const before = await places();
+    const said = lab.controls.locator(".controls-start");
+    await expect(said).toHaveText("Start at 10.2 s");
+    // One press after another without moving the playhead; the last is refused.
+    for (const [button, message] of [
+      [1, "Spike added at 10.2 s."],
+      [2, "Offset added, 10.2 to 20.2 s. It replaces the older spike."],
+      [0, "GPS dropped, 10.2 to 20.2 s."],
+      [0, "GPS is already dropped, 10.2 to 20.2 s."],
+    ] as const) {
+      await buttons[button]!.focus();
       await page.keyboard.press("Enter");
       await lab.settled();
-      const said = lab.controls.locator(".controls-said-box");
-      await expect(said).toContainText(message);
-      // Until then clicks pass through it, and so would the points checked here.
-      await expect(said).not.toHaveAttribute("data-new");
-      await expect(drop).toBeFocused();
-      expect(await uncovered(drop), message).toBe(1);
-      expect(await uncovered(lab.controls.getByLabel("Seconds without GPS")), message).toBe(1);
-      expect(await uncovered(said.getByRole("button", { name: /^Undo/ })), message).toBe(1);
+      await expect(said).toHaveText(message);
+      await expect(buttons[button]!).toBeFocused();
+      expect(await places(), message).toEqual(before);
+      expect(await uncovered(said), message).toBe(1);
+      for (const each of buttons) expect(await uncovered(each), message).toBe(1);
     }
   });
 
@@ -320,7 +327,10 @@ test("there is no control for the filter's own tuning", async ({ lab }) => {
 test("the fault buttons and the offset pad fit without scrolling at 1440 by 900", async ({ lab, page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openNominal(lab, 10);
-  for (const name of ["Drop GPS", "Add a spike", "Add an offset", "Clear faults", "Reset to defaults"]) {
+  // With faults to clear and to undo, so that every button is switched on.
+  await lab.controls.getByRole("button", { name: "Drop GPS" }).click();
+  await lab.settled();
+  for (const name of ["Drop GPS", "Add a spike", "Add an offset", "Clear faults", "Undo", "Reset all to defaults"]) {
     expect(await uncovered(lab.controls.getByRole("button", { name })), name).toBe(1);
   }
   expect(await uncovered(lab.controls.getByRole("slider", { name: /^GPS shift/ }))).toBe(1);

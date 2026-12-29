@@ -1,8 +1,8 @@
 import "../styles/readouts.css";
 import type { App, Mounted } from "../core/app.ts";
-import type { AppState, GpsDecisions, MethodId, PathId, RunResult } from "../core/contract.ts";
+import type { GpsDecisions, MethodId, PathId, RunResult } from "../core/contract.ts";
 import { GPS_STATUS, GRID_SIZE, GRID_STEP_US, METHODS } from "../core/contract.ts";
-import { CHI2_95_2D } from "../core/ellipse.ts";
+import { outsideClaim } from "../charts/model.ts";
 import { nearestDecisionIndex, rejectionStreak } from "../metrics/metrics.ts";
 import { el, svg } from "./dom.ts";
 import { fixed, meters, seconds } from "./format.ts";
@@ -22,16 +22,6 @@ export function pathKey(id: PathId, color: string): SVGElement {
     { class: "path-key", viewBox: "0 0 24 6", width: 24, height: 6, "aria-hidden": "true" },
     svg("path", { d: "M0 3h24", stroke: color, "stroke-width": 4, "stroke-dasharray": dash || null }),
   );
-}
-
-/**
- * Squared Mahalanobis distance e' P^-1 e of a position error under the
- * filter's 2x2 position covariance. Null if P is not positive definite.
- */
-export function mahalanobisSquared(ex: number, ey: number, p00: number, p01: number, p11: number): number | null {
-  const det = p00 * p11 - p01 * p01;
-  if (!(p00 > 0) || !(det > 0)) return null;
-  return (p11 * ex * ex - 2 * p01 * ex * ey + p00 * ey * ey) / det;
 }
 
 /** Enough digits that a value never appears to sit on the wrong side of the limit. */
@@ -73,60 +63,6 @@ function readDecision(method: MethodId, gps: GpsDecisions, timeS: number): Decis
   };
 }
 
-interface Verdict {
-  state: "none" | "inside" | "outside";
-  headline: string;
-  detail: string;
-}
-
-/** Compares the followed filter's real error with its own reported uncertainty. */
-function readVerdict(state: AppState, index: number): Verdict {
-  const { result, followed } = state;
-  if (!result) {
-    return state.phase === "error"
-      ? { state: "none", headline: "No run to show", detail: "" }
-      : { state: "none", headline: "Waiting for the first run", detail: "" };
-  }
-  if (followed === "truth") {
-    return {
-      state: "none",
-      headline: "Following the truth",
-      detail: "",
-    };
-  }
-  const { run, series } = result.methods[followed];
-  const { name } = IDENTITY[followed];
-  const error = series.positionErrorM[index]!;
-  if (!run.cov) {
-    return {
-      state: "none",
-      headline: `${name} reports no uncertainty`,
-      detail: `${meters(error)} off`,
-    };
-  }
-  const { truth } = result.recording;
-  const at = index * 36;
-  const distance = mahalanobisSquared(
-    run.px[index]! - truth.px[index]!,
-    run.py[index]! - truth.py[index]!,
-    run.cov[at]!,
-    run.cov[at + 1]!,
-    run.cov[at + 7]!,
-  );
-  if (distance === null) {
-    return { state: "none", headline: "No valid ellipse at this moment", detail: `${name}: ${meters(error)} off` };
-  }
-  const outside = distance > CHI2_95_2D;
-  // Scaling the error vector until it meets the ellipse gives its reach that way.
-  const reach = distance > 0 ? error * Math.sqrt(CHI2_95_2D / distance) : NaN;
-  const reaches = Number.isFinite(reach) ? `, ellipse reaches ${meters(reach)} that way` : "";
-  return {
-    state: outside ? "outside" : "inside",
-    headline: `Truth ${outside ? "outside" : "inside"} its 95% ellipse`,
-    detail: `${name}: ${meters(error)} off${reaches}`,
-  };
-}
-
 /** A text node that is only written when its text really changes. */
 function slot(): { node: Text; set(text: string): void } {
   const node = document.createTextNode("");
@@ -138,31 +74,17 @@ function slot(): { node: Text; set(text: string): void } {
   };
 }
 
-const share = (part: number, seen: number) => (seen === 0 ? "none sent" : `${part} of ${seen}`);
+const share = (part: number, seen: number) => (seen === 0 ? "none" : `${part} of ${seen}`);
 
 /** Live numbers at the playhead and whole-run metrics. */
 export function mountReadouts(root: HTMLElement, app: App): Mounted {
   const time = slot();
   const seed = slot();
-  const headline = slot();
-  const detail = slot();
-  const dot = svg("circle", { r: 2.6, cy: 9 });
-  const verdict = el(
-    "div",
-    { class: "readouts-verdict", "data-state": "none" },
-    svg(
-      "svg",
-      { class: "readouts-glyph", viewBox: "0 0 30 18", width: 30, height: 18, "aria-hidden": "true" },
-      svg("ellipse", { cx: 11, cy: 9, rx: 9.5, ry: 6.5 }),
-      dot,
-    ),
-    el("p", {}, el("strong", {}, headline.node), el("span", {}, detail.node)),
-  );
-
   const rows = METHODS.map((id) => {
     const cells = {
       error: slot(),
       axis: slot(),
+      truth: slot(),
       decision: slot(),
       limit: slot(),
       when: slot(),
@@ -188,11 +110,26 @@ export function mountReadouts(root: HTMLElement, app: App): Mounted {
       " ",
       el("span", { class: "readouts-when" }, cells.when.node),
     );
+    const dot = svg("circle", { r: 2.4 });
+    const claim = el(
+      "td",
+      { class: "readouts-value readouts-claim", "data-state": "none" },
+      svg(
+        "svg",
+        { viewBox: "0 0 24 16", width: 24, height: 16, "aria-hidden": "true" },
+        svg("ellipse", { cx: 9, cy: 8, rx: 8, ry: 5, transform: "rotate(-24 9 8)" }),
+        dot,
+      ),
+      cells.axis.node,
+      el("span", { class: "readouts-truth" }, cells.truth.node),
+    );
     return {
       id,
       cells,
       decision,
-      now: el("tr", {}, name(), value(cells.error), value(cells.axis)),
+      claim,
+      dot,
+      now: el("tr", {}, name(), value(cells.error), claim),
       gps: el("tr", {}, name(), decision, value(cells.streak)),
       run: el("tr", {}, name(), value(cells.rmse), value(cells.final), value(cells.clean), value(cells.faulty)),
     };
@@ -232,7 +169,6 @@ export function mountReadouts(root: HTMLElement, app: App): Mounted {
           el("h2", {}, "At ", el("span", { class: "readouts-time" }, time.node)),
           el("span", { class: "tag-live" }, "Live demo"),
         ),
-        verdict,
       ),
       table("now", "Position error and reported uncertainty at the playhead", ["Error now", "95% semi-major axis"]),
       table("gps", "Last GPS decision at the playhead", ["Last GPS fix", "Rejected in a row"]),
@@ -282,8 +218,12 @@ export function mountReadouts(root: HTMLElement, app: App): Mounted {
   // --------------------------------------------------------------- updates
 
   let shownResult: RunResult | null | undefined;
+  let outside: Record<string, Uint8Array | null> = {};
 
   function renderRun(result: RunResult | null): void {
+    outside = Object.fromEntries(
+      METHODS.map((id) => [id, result && outsideClaim(result.recording.truth, result.methods[id].run)]),
+    );
     seed.set(result ? `Seed ${result.recording.spec.seed}` : "");
     for (const { id, cells } of rows) {
       const metrics = result?.methods[id].metrics;
@@ -312,16 +252,24 @@ export function mountReadouts(root: HTMLElement, app: App): Mounted {
       shownResult = result;
       renderRun(result);
     }
-    for (const { id, cells, decision, now, gps, run } of rows) {
+    for (const { id, cells, decision, claim, dot, now, gps, run } of rows) {
       for (const row of [now, gps, run]) row.toggleAttribute("data-followed", id === followed);
       const method = result?.methods[id];
       if (!method) {
-        for (const cell of [cells.error, cells.axis, cells.decision, cells.limit, cells.when, cells.streak]) cell.set("");
+        for (const cell of [cells.error, cells.axis, cells.truth, cells.decision, cells.limit, cells.when, cells.streak]) cell.set("");
+        claim.dataset.state = "none";
         continue;
       }
       const { majorAxisM, positionErrorM } = method.series;
       cells.error.set(meters(positionErrorM[index]));
       cells.axis.set(meters(majorAxisM?.[index]));
+      const now95 = outside[id];
+      const where = now95 ? (now95[index] === 1 ? "outside" : "inside") : "none";
+      if (claim.dataset.state !== where) {
+        claim.dataset.state = where;
+        dot.setAttribute("transform", where === "outside" ? "translate(20.5 12)" : "translate(11.5 6)");
+      }
+      cells.truth.set(where === "none" ? "" : `Truth ${where}`);
       const last = readDecision(id, method.run.gps, timeS);
       cells.decision.set(last.text);
       cells.limit.set(last.limit);
@@ -329,11 +277,6 @@ export function mountReadouts(root: HTMLElement, app: App): Mounted {
       cells.streak.set(last.streak);
       decision.toggleAttribute("data-rejected", last.rejected);
     }
-    const next = readVerdict(state, index);
-    if (verdict.dataset.state !== next.state) verdict.dataset.state = next.state;
-    dot.setAttribute("cx", next.state === "outside" ? "26" : "11");
-    headline.set(next.headline);
-    detail.set(next.detail);
   }
 
   let timer = 0;

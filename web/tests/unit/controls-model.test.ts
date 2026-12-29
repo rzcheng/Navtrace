@@ -40,6 +40,24 @@ describe("fault buttons", () => {
   });
 });
 
+describe("fault messages", () => {
+  const spike = addOffset(none, s(3.2), "one fix", 12, -8);
+
+  it("name the fault and its time", () => {
+    expect(spike.message).toBe("Spike added at 3.2 s.");
+    expect(dropGps(none, s(3.2), 10).message).toBe("GPS dropped, 3.2 to 13.2 s.");
+  });
+
+  it("say when a new shift takes the place of an older one", () => {
+    const offset = addOffset(spike.faults!, s(3.2), 10, 12, -8);
+    expect(offset.faults!.offsets).toHaveLength(1);
+    expect(offset.message).toBe("Offset added, 3.2 to 13.2 s. It replaces the older spike.");
+    const again = addOffset(offset.faults!, s(5), "one fix", 3, 3);
+    expect(again.message).toBe("Spike added at 5.0 s. It replaces part of the older offset.");
+    expect(addOffset(again.faults!, s(3.2), 10, 1, 1).message).toBe("Offset added, 3.2 to 13.2 s. It replaces 3 older shifts.");
+  });
+});
+
 describe("typed values", () => {
   it("accepts only whole seeds the generator can take", () => {
     expect([0, 70001, Number.MAX_SAFE_INTEGER].every(isSeed)).toBe(true);
