@@ -1,0 +1,604 @@
+/* Evidence view: a white report with one strip of road at the top. */
+
+.evidence {
+  --evidence-label: 220px;
+  container: evidence / inline-size;
+  overflow-wrap: break-word;
+}
+
+/* Road strip: tarmac with a painted edge line. */
+.evidence-top {
+  padding: var(--gap-6) var(--gap-5) calc(var(--gap-6) + 14px);
+  background: linear-gradient(var(--paint), var(--paint)) 0 calc(100% - 10px) / 100% 4px no-repeat var(--tarmac);
+  color: var(--paint);
+}
+.evidence-top-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 460px);
+  gap: var(--gap-6);
+  align-items: center;
+  max-width: 1240px;
+  margin: 0 auto;
+}
+.evidence-intro {
+  max-width: 46ch;
+  margin: var(--gap-4) 0 var(--gap-5);
+  font-size: var(--step-1);
+}
+.evidence-top .btn-primary {
+  border-color: var(--signal);
+}
+.evidence-top :focus-visible {
+  outline-color: var(--paint);
+}
+.evidence-sign {
+  padding: var(--gap-5);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+}
+.evidence-sign :focus-visible {
+  outline-color: var(--ekf);
+}
+.evidence-sign h2 {
+  font-size: var(--step-1);
+  letter-spacing: 0;
+}
+.evidence-sign ul {
+  display: grid;
+  gap: var(--gap-2);
+  margin: var(--gap-3) 0 var(--gap-4);
+  padding-left: 1.1em;
+}
+
+.evidence-page {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: var(--gap-6);
+  max-width: calc(1240px + 2 * var(--gap-5));
+  margin: 0 auto;
+  padding: var(--gap-6) var(--gap-5) 96px;
+}
+.evidence-nav {
+  position: sticky;
+  top: calc(var(--shell-h, 56px) + 32px);
+  display: grid;
+  align-self: start;
+}
+.evidence-jump {
+  min-height: var(--target);
+  padding: 0 var(--gap-3);
+  border: 0;
+  border-left: 3px solid var(--line);
+  background: none;
+  color: var(--ink-2);
+  font: 500 var(--step-0) / 1.25 var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+.evidence-jump:hover {
+  color: var(--ink);
+}
+.evidence-jump[aria-current] {
+  border-left-color: var(--ink);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.evidence-main {
+  display: grid;
+  gap: 72px;
+}
+.evidence-section {
+  display: grid;
+  gap: var(--gap-4);
+  scroll-margin-top: calc(var(--shell-h, 56px) + 32px);
+}
+.evidence-section > h2:focus-visible {
+  outline-offset: 6px;
+}
+.evidence-lead {
+  font-size: var(--step-1);
+}
+.evidence-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-1) var(--gap-3);
+  max-width: none;
+}
+.evidence-doc {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  overflow-wrap: anywhere;
+}
+.evidence-term dfn {
+  font-style: normal;
+  font-weight: 700;
+}
+
+.evidence-figure {
+  display: grid;
+  align-content: start;
+  gap: var(--gap-4);
+  margin: var(--gap-4) 0 0;
+  padding-top: var(--gap-4);
+  border-top: 2px solid var(--ink);
+}
+.evidence-figure figcaption {
+  display: grid;
+  gap: var(--gap-1);
+}
+.evidence-figure h3 {
+  font-size: var(--step-2);
+  font-weight: 800;
+  line-height: 1.2;
+}
+.evidence-figure figcaption .evidence-source {
+  margin-top: var(--gap-1);
+}
+.evidence-prose {
+  display: grid;
+  gap: var(--gap-3);
+}
+.evidence-readout {
+  max-width: none;
+  min-height: 3em;
+  padding: var(--gap-2) var(--gap-3);
+  background: var(--paper-2);
+  line-height: 1.5;
+}
+.evidence-details summary {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  min-height: var(--target);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+.evidence-table {
+  min-width: 560px;
+}
+.evidence-table th {
+  font-weight: 700;
+  vertical-align: bottom;
+}
+.evidence-table thead th {
+  border-bottom: 1.5px solid var(--ink);
+  line-height: 1.25;
+}
+.evidence-table td {
+  white-space: nowrap;
+}
+
+/* Method marks. Shape repeats what the color says. */
+.evidence-dr {
+  --c: var(--dr);
+}
+.evidence-ekf {
+  --c: var(--ekf);
+}
+.evidence-gated {
+  --c: var(--gated);
+}
+.evidence-mark {
+  position: absolute;
+  top: calc(50% - 2px); /* the type sits a little above its line box center */
+  width: 11px;
+  height: 11px;
+  margin: -5.5px 0 0 -5.5px;
+  background: var(--c);
+  box-shadow: 0 0 0 2px var(--evidence-surface, var(--paper));
+}
+.evidence-mark-ekf {
+  border-radius: 50%;
+}
+.evidence-mark-gated {
+  transform: rotate(45deg);
+}
+
+/* Range chart */
+.evidence-range {
+  display: grid;
+}
+.evidence-row {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr) 62px 132px;
+  align-items: center;
+  column-gap: var(--gap-3);
+}
+.evidence-range-settled .evidence-row {
+  grid-template-columns: 124px minmax(0, 1fr) 62px 132px 76px;
+}
+.evidence-range-head,
+.evidence-ticks {
+  margin-left: var(--evidence-label);
+}
+.evidence-range-head {
+  padding-bottom: var(--gap-2);
+  color: var(--ink-2);
+}
+.evidence-median,
+.evidence-extent,
+.evidence-settled,
+.evidence-num {
+  white-space: nowrap;
+}
+.evidence-median,
+.evidence-extent,
+.evidence-settled {
+  text-align: right;
+}
+.evidence-option .evidence-median {
+  font-weight: 700;
+}
+.evidence-option .evidence-extent {
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+.evidence-group {
+  display: grid;
+  grid-template-columns: var(--evidence-label) minmax(0, 1fr);
+  padding: var(--gap-3) 0;
+  border-top: 1px solid var(--line);
+}
+.evidence-case {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding-right: var(--gap-4);
+  line-height: 1.3;
+}
+.evidence-option {
+  position: relative;
+  min-height: 26px;
+}
+.evidence-option[aria-selected="true"] {
+  --evidence-surface: var(--line);
+  background: var(--line);
+  box-shadow: -6px 0 var(--line), 6px 0 var(--line);
+}
+.evidence-plot {
+  position: relative;
+  align-self: stretch;
+  min-height: 24px;
+}
+.evidence-grid {
+  position: absolute;
+  inset: 0 auto;
+  width: 1px;
+  background: var(--line);
+}
+.evidence-span {
+  position: absolute;
+  top: calc(50% - 3.5px);
+  height: 3px;
+  background: var(--c);
+}
+.evidence-ticks {
+  border-top: 0;
+  color: var(--ink-2);
+}
+.evidence-ticks .evidence-plot span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+/* Gate decisions */
+.evidence-gate-row {
+  display: grid;
+  grid-template-columns: var(--evidence-label) repeat(2, minmax(0, 1fr));
+  gap: var(--gap-5);
+  align-items: center;
+  min-height: var(--target);
+  padding: var(--gap-2) 0;
+  border-top: 1px solid var(--line);
+}
+.evidence-gate-head {
+  border-top: 0;
+}
+.evidence-gate-head span {
+  display: grid;
+}
+.evidence-share {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px;
+  gap: var(--gap-3);
+  align-items: center;
+}
+.evidence-share-name {
+  display: none;
+}
+.evidence-bar {
+  height: 10px;
+  background: var(--line);
+}
+.evidence-bar i {
+  display: block;
+  min-width: 2px;
+  height: 100%;
+  background: var(--gated);
+}
+
+/* NEES over time */
+.evidence-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-2) var(--gap-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.evidence-key li {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-2);
+}
+.evidence-key-dot,
+.evidence-point i {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border: 2.5px solid var(--ekf);
+  border-radius: 50%;
+  background: var(--ekf);
+}
+.evidence-key-open,
+.evidence-point-nominal i {
+  background: var(--paper);
+}
+.evidence-key-band {
+  flex: none;
+  width: 18px;
+  height: 11px;
+  border-block: 1px solid var(--ink-3);
+  background: var(--line);
+}
+.evidence-nees {
+  position: relative;
+  height: 320px;
+  margin: var(--gap-2) 60px 28px 28px;
+}
+.evidence-nees-off {
+  position: absolute;
+  inset: 0 auto;
+  padding: var(--gap-1) var(--gap-2);
+  background: var(--paper-2);
+  color: var(--ink-2);
+}
+.evidence-nees-band {
+  position: absolute;
+  inset-inline: 0;
+  border-block: 1px solid var(--ink-3);
+  background: var(--line);
+}
+.evidence-nees-y {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+}
+.evidence-nees-y span {
+  position: absolute;
+  right: calc(100% + 8px);
+  transform: translateY(-50%);
+}
+.evidence-nees-x {
+  position: absolute;
+  top: calc(100% + 6px);
+  transform: translateX(-50%);
+  color: var(--ink-2);
+}
+.evidence-nees-line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.evidence-nees-line polyline {
+  fill: none;
+  stroke: var(--ekf);
+  stroke-width: 2;
+}
+.evidence-point {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border-radius: 50%;
+}
+.evidence-point i {
+  box-shadow: 0 0 0 2px var(--paper);
+}
+.evidence-point span {
+  position: absolute;
+  right: 12px;
+  bottom: 21px;
+  font-weight: 700;
+}
+.evidence-point-side span {
+  right: auto;
+  bottom: 10px;
+  left: 26px;
+}
+.evidence-point-nominal span {
+  right: 26px;
+  bottom: auto;
+  font-weight: 500;
+}
+.evidence-point[aria-selected="true"] {
+  z-index: 1;
+  background: rgb(23 24 26 / 0.14);
+}
+
+/* One mark per run */
+.evidence-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap-6);
+}
+.evidence-units {
+  display: grid;
+  gap: var(--gap-4);
+  --c: var(--ink);
+}
+.evidence-units-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--gap-1) var(--gap-3);
+}
+.evidence-units-name {
+  font-weight: 700;
+}
+.evidence-units-marks {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  grid-template-columns: repeat(30, minmax(0, 1fr));
+  gap: 2px;
+  max-width: 480px;
+}
+.evidence-unit {
+  flex: none;
+  width: 11px;
+  max-width: 100%;
+  aspect-ratio: 1;
+  border: 1.5px solid var(--c, var(--ink));
+  border-radius: 50%;
+  background: var(--c, var(--ink));
+}
+.evidence-unit-open {
+  background: none;
+}
+
+/* Text sections */
+.evidence-list {
+  display: grid;
+  gap: var(--gap-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.evidence-list li {
+  display: grid;
+  gap: var(--gap-1);
+  padding-top: var(--gap-4);
+  border-top: 1px solid var(--line);
+}
+.evidence-limits {
+  display: grid;
+  gap: var(--gap-3);
+  max-width: 72ch;
+  margin: 0;
+  padding-left: 1.2em;
+  font-size: var(--step-1);
+}
+.evidence-checks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap-6);
+}
+.evidence-checks > div {
+  display: grid;
+  align-content: start;
+  gap: var(--gap-3);
+}
+.evidence-checks h3:not(:first-child) {
+  margin-top: var(--gap-3);
+}
+.evidence code {
+  font-weight: 500;
+}
+.evidence-code {
+  margin: 0;
+  padding: var(--gap-4);
+  overflow-x: auto;
+  border-radius: var(--radius);
+  background: var(--tarmac);
+  color: var(--paint);
+  font: 500 var(--step-0) / 1.7 var(--mono);
+}
+
+@container evidence (max-width: 1040px) {
+  .evidence-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .evidence-nav {
+    position: static;
+    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  }
+}
+
+@container evidence (max-width: 820px) {
+  .evidence {
+    --evidence-label: 0px;
+  }
+  .evidence-top-inner,
+  .evidence-pair,
+  .evidence-checks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .evidence-range-head,
+  .evidence-ticks {
+    margin-left: 0;
+  }
+  .evidence-group {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap-2);
+  }
+  .evidence-gate-head {
+    display: none;
+  }
+  .evidence-gate-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap-2);
+    padding: var(--gap-3) 0;
+  }
+  .evidence-share-name {
+    display: block;
+    grid-column: 1 / -1;
+    margin-bottom: calc(-1 * var(--gap-2));
+  }
+}
+
+@container evidence (max-width: 620px) {
+  .evidence-top,
+  .evidence-page {
+    padding-inline: var(--gap-4);
+  }
+  .evidence-row {
+    grid-template-columns: 76px minmax(0, 1fr) 50px;
+    column-gap: var(--gap-2);
+  }
+  .evidence-range-settled .evidence-row {
+    grid-template-columns: 76px minmax(0, 1fr) 50px 58px;
+  }
+  .evidence-extent {
+    display: none;
+  }
+  .evidence-table-fit {
+    min-width: 0;
+    font-size: var(--step--1);
+  }
+  .evidence-table-fit th,
+  .evidence-table-fit td {
+    padding-inline: 0 var(--gap-1);
+  }
+  .evidence-method {
+    font-size: var(--step--1);
+    line-height: 1.1;
+  }
+  .evidence-option {
+    min-height: 34px;
+  }
+  .evidence-nees {
+    height: 260px;
+    margin-right: 52px;
+  }
+}
