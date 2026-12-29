@@ -65,10 +65,19 @@
 /* ------------------------------------------------------------------- tabs */
 .lab-tabs {
   display: flex;
-  gap: var(--gap-3);
-  padding: 0 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--gap-3) 0 10px;
   border-bottom: 1px solid var(--line);
   background: var(--paper);
+}
+.lab-tablist {
+  display: flex;
+  gap: var(--gap-3);
+}
+/* The tab row carries the tag for both tabs. */
+.lab-numbers .tag-live {
+  display: none;
 }
 .lab-tab {
   position: relative;
@@ -300,6 +309,11 @@
     padding-right: 28px;
   }
 
+  /* Leaves the corner to the fold button. */
+  .lab-tabs {
+    padding-right: calc(var(--target) + var(--gap-1));
+  }
+
   .lab-legend {
     top: var(--gap-3);
     left: calc(var(--lab-left) + var(--gap-3));
@@ -313,6 +327,7 @@
     z-index: 1;
     align-self: end;
     justify-self: center;
+    max-width: 560px;
     margin: var(--gap-3) calc(var(--lab-right) + var(--gap-3)) var(--gap-3) calc(var(--lab-left) + var(--gap-3));
     padding: var(--gap-2) var(--gap-3);
     border-radius: var(--radius);

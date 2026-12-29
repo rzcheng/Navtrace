@@ -18,10 +18,8 @@ const PHONE = "(max-width: 759px)";
 const DOCKED = "(min-width: 960px)";
 /** Room for the full legend beside the robot; below this it starts as a strip. */
 const LEGEND_ROOM = "(min-width: 1680px)";
-/** The closed legend is about this tall; opening it does not move the track. */
-const LEGEND_STRIP_PX = 78;
-/** Free stage width from which the legend strip no longer spans the track. */
-const LEGEND_CLEAR_PX = 740;
+/** With less free width than this, the far end of the track runs under the legend strip. */
+const LEGEND_CLEAR_PX = 900;
 /** Room for the stage between two open panels. */
 const WIDE = "(min-width: 1280px)";
 
@@ -29,6 +27,8 @@ const MAIN_CHARTS: readonly ChartId[] = ["error", "uncertainty", "nis"];
 const MORE_CHARTS: readonly ChartId[] = ["heading", "bias"];
 /** The jump button lands this long before the outage, so its start is seen. */
 const LEAD_IN_S = 1;
+/** The opening run follows the robot closely up to here, then shows the whole track. */
+const OPENING_CLOSE_UP_S = 8;
 
 type TabId = "controls" | "charts" | "numbers";
 const TABS: readonly { id: TabId; name: string }[] = [
@@ -64,14 +64,16 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
     action,
   );
 
-  /** The first outage that begins after the start, if this recording has one. */
-  const firstOutage = (state: AppState): Outage | undefined => state.spec.outages.find((o) => o.startUs > 0);
+  /** The outage worth jumping to: one with some good GPS before it, if there is any. */
+  const firstOutage = ({ spec: { outages } }: AppState): Outage | undefined =>
+    outages.find((o) => o.startUs > 0) ?? outages[0];
 
   function runAction(): void {
     const outage = firstOutage(store.get());
     if (outage) app.seek(outage.startUs / 1e6 - LEAD_IN_S);
     else {
-      app.loadPreset(app.presetById("dropout"));
+      // Only the outage is new: noise, seed and offsets stay as they are set.
+      app.setSpec({ outages: app.presetById("dropout").outages });
       app.seek(0);
     }
     app.play();
@@ -79,7 +81,7 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
   }
   stops.push(
     store.watch(
-      (s) => (firstOutage(s) ? "Jump to the GPS outage" : "Load a run with a GPS outage"),
+      (s) => (firstOutage(s) ? "Jump to the GPS outage" : "Add a GPS outage and play"),
       (text) => (action.textContent = text),
     ),
   );
@@ -105,12 +107,15 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
       name,
     ),
   );
-  const tablist = el("div", { class: "lab-tabs", role: "tablist", "aria-label": "Panels" }, ...tabs);
+  const tablist = el("div", { class: "lab-tablist", role: "tablist", "aria-label": "Panels" }, ...tabs);
+  // One tag for both tabs, since every number on them comes from the live run.
+  const liveTag = el("span", { class: "tag-live" }, "Live demo");
+  const tabRow = el("div", { class: "lab-tabs" }, tablist, liveTag);
   const hideResults = panelButton("right", "Charts");
   const right = el(
     "section",
     { class: "lab-panel lab-right", id: "lab-right", "aria-label": "Charts and numbers" },
-    tablist,
+    tabRow,
     chartsPanel,
     numbersPanel,
   );
@@ -126,11 +131,12 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
     { class: "lab" },
     el("div", { class: "lab-view" }, stage, legend),
     timeline,
+    // Each fold button comes just before its panel, as it does on screen.
+    hideControls,
     left,
+    hideResults,
     right,
     credit,
-    hideControls,
-    hideResults,
   );
   root.append(lab);
 
@@ -174,6 +180,7 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
         panel.removeAttribute("aria-labelledby");
       }
     }
+    liveTag.hidden = tab === "controls";
     hideControls.setAttribute("aria-expanded", String(open.left));
     hideResults.setAttribute("aria-expanded", String(open.right));
 
@@ -190,6 +197,9 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
     measure();
   }
 
+  /** Height of the closed legend. Opening it does not move the track. */
+  let stripPx = 0;
+
   /** Tells the stage how much of it the panels cover, in pixels. */
   function measure(): void {
     const frame = stage.getBoundingClientRect();
@@ -201,7 +211,8 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
     // In a narrow view the legend strip spans the top of the track.
     const free = frame.width - covers.left - covers.right;
     const strip = legend.getBoundingClientRect();
-    const top = free < LEGEND_CLEAR_PX ? strip.top - frame.top + Math.min(LEGEND_STRIP_PX, strip.height) : 0;
+    if (legend.querySelector("[data-layout=closed]") || stripPx === 0) stripPx = strip.height;
+    const top = free < LEGEND_CLEAR_PX ? strip.top - frame.top + Math.min(stripPx, strip.height) : 0;
     for (const [side, size] of Object.entries({ ...covers, top })) {
       stage.style.setProperty(`--stage-inset-${side}`, `${Math.max(0, Math.round(size))}px`);
     }
@@ -257,15 +268,14 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
         credit.hidden = engine === null;
         if (!engine) return;
         const hash = engine.info.sources["src/ekf.cpp"]?.slice(0, 8);
+        const build = `Compiled to WebAssembly with ${engine.info.compiler}${hash ? ` from src/ekf.cpp ${hash}` : ""}`;
         credit.replaceChildren(
           el("span", { class: "tag-live" }, "Live demo"),
           el(
             "span",
-            {},
-            "The project\u2019s own C++ filter, compiled to WebAssembly",
-            ` (${engine.info.compiler}${hash ? `, src/ekf.cpp ${hash}` : ""}). `,
-            "Runs here are demos, not evidence. ",
-            el("a", { href: "#evidence" }, "See the published studies"),
+            { title: build },
+            "The real C++ filter, in your browser. Not evidence. ",
+            el("a", { href: "#evidence" }, "Published studies"),
           ),
         );
       },
@@ -291,6 +301,7 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
   function openFirstRun(): void {
     app.loadPreset(app.presetById("dropout"), DEVELOPMENT_SEED);
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    openCloseUp();
     const { spec } = store.get();
     const start = (state: AppState): boolean => {
       if (state.result?.recording.spec !== spec) return state.spec !== spec;
@@ -304,6 +315,47 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
       if (start(state)) stop();
     });
     stops.push(stop);
+  }
+
+  /**
+   * The run opens right behind the robot. Once it has got going the camera
+   * rises to show the whole track, unless the viewer has taken over by then.
+   */
+  function openCloseUp(): void {
+    store.set({ camera: "chase" });
+    const view = lab.querySelector(".lab-view")!;
+    const takeOver = (event: Event) => {
+      const onTrack = event.target instanceof HTMLCanvasElement;
+      const onCameras = event.target instanceof Element && event.target.closest(".legend-camera") !== null;
+      // Tab only moves through the page; it does not steer the camera.
+      if (event instanceof KeyboardEvent && (event.key === "Tab" || !onTrack)) return;
+      if (onTrack || onCameras) end();
+    };
+    const touches = ["pointerdown", "wheel", "keydown", "click"] as const;
+    for (const type of touches) view.addEventListener(type, takeOver, { capture: true, passive: true });
+    const stopWatching = store.subscribe((state) => {
+      if (state.camera !== "chase") end();
+      else if (state.timeS >= OPENING_CLOSE_UP_S) rise();
+    });
+    let ended = false;
+    function end(): void {
+      ended = true;
+      stopWatching();
+      for (const type of touches) view.removeEventListener(type, takeOver, { capture: true });
+    }
+    function rise(): void {
+      if (ended) return;
+      end();
+      // After the other listeners have seen this change.
+      queueMicrotask(() => store.set({ camera: "orbit" }));
+    }
+    stops.push(() => {
+      // Other views open with the usual camera, not halfway through this one.
+      if (!ended) {
+        end();
+        store.set({ camera: "orbit" });
+      }
+    });
   }
 
   return {
