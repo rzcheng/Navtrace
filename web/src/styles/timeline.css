@@ -1,0 +1,487 @@
+/* The docked timeline. Lane heights are variables so the names line up. */
+.timeline {
+  --road: 34px;
+  --lane: 20px;
+  --fault: 26px;
+  --names: 88px;
+  container: timeline / inline-size;
+  display: grid;
+  gap: var(--gap-2);
+  padding: var(--gap-2) var(--gap-4) var(--gap-3);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* ---------------------------------------------------------------- controls */
+.timeline-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-4);
+}
+.timeline-transport {
+  display: flex;
+  gap: var(--gap-1);
+}
+.timeline-transport .timeline-button {
+  width: auto;
+  min-width: var(--target);
+  border-color: transparent;
+}
+.timeline-transport .timeline-button:disabled {
+  border-color: transparent;
+}
+.timeline-button-text {
+  line-height: 1;
+}
+.timeline-button:has(.timeline-button-text) {
+  gap: 5px;
+  padding: 0 10px;
+}
+.timeline-next {
+  flex-direction: row-reverse;
+}
+.timeline-play {
+  min-width: 104px;
+}
+.timeline-clock {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+.timeline-clock-now {
+  min-width: 4ch;
+  font-size: var(--step-2);
+  font-weight: 700;
+  line-height: 1;
+  text-align: right;
+}
+.timeline-legend {
+  display: flex;
+  gap: var(--gap-4);
+  margin: 0 0 0 auto;
+  padding: 0;
+  color: var(--ink-2);
+  font-size: var(--step--1);
+  line-height: 1;
+  list-style: none;
+  white-space: nowrap;
+}
+.timeline-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.timeline-speeds {
+  display: flex;
+}
+.timeline-speeds .btn {
+  min-width: var(--target);
+  padding: 0 var(--gap-2);
+  border-color: var(--line-strong);
+  border-radius: 0;
+  font-weight: 600;
+}
+.timeline-speeds .btn + .btn {
+  margin-left: -1.5px;
+}
+.timeline-speeds .btn:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+.timeline-speeds .btn:last-child {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+.timeline-speeds .btn:focus-visible {
+  z-index: 1;
+}
+.timeline-speed-select {
+  display: none;
+  margin-left: auto;
+}
+
+/* ------------------------------------------------------------------- lanes */
+.timeline-body {
+  display: grid;
+  grid-template-columns: var(--names) minmax(0, 1fr);
+}
+.timeline-name {
+  display: flex;
+  align-items: center;
+  height: var(--lane);
+  font-size: var(--step--1);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.timeline-name-road {
+  height: var(--road);
+  margin-bottom: var(--gap-1);
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.timeline-name-faults {
+  height: var(--fault);
+  margin-top: var(--gap-1);
+}
+.timeline-short {
+  display: none;
+}
+.timeline-plot {
+  position: relative;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.timeline-canvas {
+  display: block;
+  width: 100%;
+}
+.timeline-scrub {
+  cursor: ew-resize;
+  /* A sideways drag scrubs; an up or down swipe still scrolls the page. */
+  touch-action: pan-y;
+}
+
+/* The scrub track is a strip of road with painted second marks. */
+.timeline-road {
+  position: relative;
+  height: var(--road);
+  margin-bottom: var(--gap-1);
+  border-radius: 3px;
+  background: var(--tarmac);
+  color: var(--paint);
+}
+.timeline-road .timeline-canvas {
+  height: var(--road);
+}
+.timeline-played {
+  position: absolute;
+  inset: 0;
+  border-radius: 3px 0 0 3px;
+  background: var(--tarmac-deep);
+  transform-origin: 0 0;
+  z-index: 0;
+}
+.timeline-road .timeline-canvas,
+.timeline-number {
+  position: relative;
+  z-index: 1;
+}
+.timeline-number {
+  position: absolute;
+  top: 5px;
+  font: 600 var(--step--1) / 1 var(--font);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.timeline-strips {
+  position: relative;
+}
+.timeline-strip {
+  position: relative;
+  height: var(--lane);
+  border-bottom: 1px solid var(--line);
+}
+.timeline-bands {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.timeline-band {
+  position: absolute;
+  inset-block: 0;
+  background: var(--paper-2);
+}
+.timeline-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding-left: var(--gap-3);
+  color: var(--ink-2);
+  font-size: var(--step--1);
+  line-height: 1;
+  pointer-events: none;
+}
+.timeline-strips .timeline-empty {
+  max-width: none;
+  background: var(--paper);
+}
+.timeline-empty[hidden] {
+  display: none;
+}
+
+/* ------------------------------------------------------------ fault blocks */
+.timeline-faults {
+  --rows: 1;
+  position: relative;
+  height: calc(var(--fault) * var(--rows));
+  margin-top: var(--gap-1);
+}
+.timeline-fault {
+  position: absolute;
+  top: calc(var(--fault) * var(--row, 0));
+  height: calc(var(--fault) - 2px);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 600 var(--step--1) / 1 var(--font);
+}
+button.timeline-fault {
+  cursor: grab;
+  touch-action: pan-y;
+}
+/* Small blocks get a comfortable place to grab. */
+button.timeline-fault[data-narrow]::before {
+  content: "";
+  position: absolute;
+  inset: 0 -10px;
+}
+.timeline-fault-body {
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  background: var(--paper);
+}
+/* No signal: hatched like a closed lane. */
+.timeline-fault[data-kind="outage"] .timeline-fault-body {
+  background: repeating-linear-gradient(135deg, var(--line-strong) 0 2px, var(--paper) 2px 7px);
+}
+.timeline-fault-label {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 5px;
+  border-radius: 2px;
+  background: var(--paper);
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.timeline-fault-label[data-place="after"] {
+  left: 100%;
+  background: none;
+  transform: translate(2px, -50%);
+}
+.timeline-fault-label[data-place="none"] {
+  visibility: hidden;
+}
+.timeline-fault-arrow {
+  display: inline-block;
+  font-size: var(--step-1);
+  line-height: 0.75;
+}
+.timeline-fault-edge {
+  position: absolute;
+  inset-block: 0;
+  width: 12px;
+  cursor: ew-resize;
+}
+.timeline-fault-edge[data-part="start"] {
+  left: 0;
+}
+.timeline-fault-edge[data-part="end"] {
+  right: 0;
+}
+.timeline-fault-edge::after {
+  content: "";
+  position: absolute;
+  inset: 5px 5px;
+  background: var(--ink);
+}
+.timeline-fault[data-narrow] .timeline-fault-edge {
+  display: none;
+}
+.timeline-fault[data-narrow][data-selected] .timeline-fault-edge {
+  display: block;
+}
+.timeline-fault[data-narrow] .timeline-fault-edge[data-part="start"] {
+  left: -13px;
+}
+.timeline-fault[data-narrow] .timeline-fault-edge[data-part="end"] {
+  right: -13px;
+}
+.timeline-fault[data-narrow][data-selected] .timeline-fault-label[data-place="after"] {
+  margin-left: 11px;
+}
+button.timeline-fault:hover .timeline-fault-body,
+.timeline-fault[data-selected] .timeline-fault-body {
+  outline: 1.5px solid var(--ink);
+}
+.timeline-fault[data-dragging] {
+  z-index: 1;
+  cursor: grabbing;
+}
+
+/* ---------------------------------------------------------------- playhead */
+.timeline-playhead {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.timeline-playhead::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: -2.5px;
+  width: 5px;
+  border: 1px solid var(--ink);
+  border-radius: 1px;
+  background: var(--signal);
+}
+.timeline-handle {
+  position: absolute;
+  top: -3px;
+  left: -8px;
+  width: 16px;
+  height: 20px;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 100% 62%, 50% 100%, 0 62%);
+}
+.timeline-handle::after {
+  content: "";
+  position: absolute;
+  inset: 1.5px;
+  background: var(--signal);
+  clip-path: polygon(0 0, 100% 0, 100% 62%, 50% 100%, 0 62%);
+}
+
+.timeline-tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  z-index: 3;
+  padding: 5px 8px;
+  border-radius: 3px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 600 var(--step--1) / 1.2 var(--font);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------------ editor */
+.timeline-editor {
+  position: fixed;
+  inset: auto;
+  width: min(304px, calc(100vw - 16px));
+  margin: 0;
+  padding: var(--gap-3) var(--gap-4) var(--gap-4);
+  border: 1.5px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+}
+.timeline-editor:popover-open {
+  display: grid;
+  gap: var(--gap-3);
+}
+.timeline-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.timeline-editor-head .btn {
+  margin-right: calc(-1 * var(--gap-3));
+  padding: 0 var(--gap-3);
+}
+.timeline-editor-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap-3);
+}
+.timeline-editor-fields .field[hidden] {
+  display: none;
+}
+.timeline-editor-fields input {
+  width: 100%;
+}
+
+/* ------------------------------------------------------- narrow and touch */
+@container timeline (max-width: 940px) {
+  .timeline-bar {
+    flex-wrap: wrap;
+    row-gap: var(--gap-2);
+  }
+  .timeline-legend {
+    flex-basis: 100%;
+    order: 1;
+    margin: 0;
+  }
+  .timeline-speeds {
+    margin-left: auto;
+  }
+}
+@container timeline (max-width: 620px) {
+  .timeline-body {
+    --names: 52px;
+  }
+  .timeline-bar {
+    gap: var(--gap-2);
+  }
+  .timeline-long,
+  .timeline-speeds,
+  .timeline-button-text,
+  .timeline-clock-total,
+  .timeline-number[data-minor] {
+    display: none;
+  }
+  .timeline-short {
+    display: inline;
+  }
+  .timeline-button:has(.timeline-button-text) {
+    padding: 0;
+  }
+  .timeline-play {
+    min-width: var(--target);
+    padding: 0;
+  }
+  .timeline-clock {
+    margin-left: auto;
+  }
+  .timeline-speed-select {
+    display: block;
+    margin-left: 0;
+  }
+  .timeline-speed-select select {
+    padding: 0 var(--gap-1);
+  }
+}
+@media (pointer: coarse), (max-width: 620px) {
+  .timeline {
+    --road: 44px;
+    --lane: 24px;
+    --fault: 44px;
+  }
+  .timeline-number {
+    top: 9px;
+  }
+  .timeline-fault-edge {
+    width: 22px;
+  }
+  .timeline-fault-edge::after {
+    inset: 12px 9px;
+  }
+  .timeline-fault[data-narrow]::before {
+    inset: 0 -18px;
+  }
+  .timeline-fault[data-narrow] .timeline-fault-edge[data-part="start"] {
+    left: -24px;
+  }
+  .timeline-fault[data-narrow] .timeline-fault-edge[data-part="end"] {
+    right: -24px;
+  }
+}
+@media (max-width: 620px) {
+  .timeline {
+    padding-inline: var(--gap-3);
+  }
+}
