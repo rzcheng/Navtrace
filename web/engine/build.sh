@@ -34,9 +34,9 @@ link_flags=(-O2 -fwasm-exceptions
 say() { echo "engine: $*"; }
 fail() { echo "engine: error: $*" >&2; exit 1; }
 
-sha256() {
-  if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi | awk '{ print $1 }'
-}
+# Prints "hash  path" for each file.
+hashes() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
+sha256() { hashes "$@" | awk '{ print $1 }'; }
 
 is_pinned_emcc() {
   [ -x "$1" ] && "$1" --version 2>/dev/null | head -n 1 | grep -qF " $emscripten_version "
@@ -99,7 +99,8 @@ for file in "${sources[@]}" "${headers[@]}" scenarios/filter.conf; do
 done
 
 # This script is hashed too, so changing a flag or a pinned version rebuilds.
-stamp="$(sha256 "${sources[@]}" "${headers[@]}" scenarios/filter.conf web/engine/bindings.cpp web/engine/build.sh | tr '\n' ' ')"
+# vite-plugin.ts reads these lines to refuse an outdated engine.
+stamp="$(hashes "${sources[@]}" "${headers[@]}" scenarios/filter.conf web/engine/bindings.cpp web/engine/build.sh)"
 if [ "${1:-}" != "--force" ] && [ -f "$out/navtrace.mjs" ] && [ -f "$out/info.mjs" ] &&
   [ "$(cat "$out/stamp" 2>/dev/null)" = "$stamp" ]; then
   say "up to date"
@@ -147,5 +148,5 @@ node --input-type=module -e '
 
 rm -f "$out/stamp"
 mv -f "$work/navtrace.mjs" "$work/info.mjs" "$out/"
-printf '%s' "$stamp" > "$out/stamp"
+printf '%s\n' "$stamp" > "$out/stamp"
 say "wrote src/engine/generated/navtrace.mjs ($(wc -c < "$out/navtrace.mjs" | tr -d ' ') bytes)"

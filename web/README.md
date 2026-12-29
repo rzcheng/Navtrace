@@ -27,7 +27,9 @@ npm run dev            # prints the local address to open
 `npm run engine` compiles `../src/ekf.cpp`, `replay.cpp` and `io.cpp` with
 [engine/bindings.cpp](engine/bindings.cpp), and writes to the ignored folder
 `src/engine/generated/`. It does nothing if its inputs have not changed; add
-`-- --force` to compile anyway. Two pinned tools are looked for first and
+`-- --force` to compile anyway. If the C++ sources, `filter.conf` or the build
+script change later, for example after a pull, `npm run dev` and the builds stop
+and ask for this command again. Two pinned tools are looked for first and
 installed into the ignored folder `web/.deps/` only if missing:
 
 - **Emscripten 4.0.15**, the C++ to WebAssembly compiler. Any `emcc` of another
@@ -136,7 +138,7 @@ always come from `filter.conf`.
 
 | Path | Responsible for |
 |---|---|
-| `engine/` | build script, C interface around the C++ replay (no estimator math), and the check that stops Vite if the engine is not compiled |
+| `engine/` | build script, C interface around the C++ replay (no estimator math), and the check that stops Vite if the engine is missing or out of date |
 | `src/core/` | shared data format, app state, scenario settings read from `../scenarios`, and ellipse math |
 | `src/engine/` | moving arrays in and out of wasm, and grid sampling |
 | `src/sim/` | true path, random numbers and sensor readings |
@@ -171,10 +173,15 @@ Some explainer drawings are computed by the page itself and are marked
 Seeds 70001 to 70003 are the M2 evaluation seeds. They were kept unseen until
 that study ran, and its results have since been read. The same seed and
 settings give the same recording, so running them here can only reproduce
-[docs/m2_results.md](../docs/m2_results.md). It is not new validation, and the
-page says so when it recognises one of those recordings. Later studies used up
-other seeds, which are listed in [AGENTS.md](../AGENTS.md). The random seed
-button stays clear of all of them.
+[docs/m2_results.md](../docs/m2_results.md). It is not new validation. The same
+holds for seeds 81001 to 81010 with the M3 fault times and
+[docs/m3_results.md](../docs/m3_results.md). `studyOfRecording` in
+[src/core/scenario.ts](src/core/scenario.ts) recognises the recordings of both
+studies, and `npm test` reruns the M3 ones against the table in that report.
+Later studies used up other seeds, listed in [AGENTS.md](../AGENTS.md) and in
+each study's report. They used other paths or random streams, so those seeds
+give different recordings here. The random seed button stays clear of all of
+them.
 
 ## Known limits
 

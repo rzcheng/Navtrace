@@ -4,7 +4,7 @@ import { DURATION_US } from "./contract.ts";
 interface RawProtocol {
   scenarios: {
     id: string;
-    label: string;
+    label?: string;
     outage_us: number[] | null;
     offsets: { start_us: number; end_us: number; offset_m: number[] }[];
     recovery_windows: { id: string; reference_us: number; observation_end_us: number }[];
@@ -24,7 +24,7 @@ export const GPS_STEP_US = 200_000;
 export function parsePresets(protocol: RawProtocol): Preset[] {
   return protocol.scenarios.map((s) => ({
     id: s.id,
-    label: s.label,
+    label: s.label ?? s.id,
     outages: s.outage_us ? [{ startUs: s.outage_us[0]!, endUs: s.outage_us[1]! }] : [],
     offsets: s.offsets.map((o) => ({
       startUs: o.start_us,
@@ -60,6 +60,37 @@ export function withPreset(spec: ScenarioSpec, preset: Preset): ScenarioSpec {
   };
 }
 
+/** A published study whose recordings the page's simulator can regenerate. */
+export interface Study {
+  name: "M2" | "M3";
+  /** The report in docs/. */
+  report: string;
+  seeds: readonly number[];
+  /** Every fault schedule the study ran on the track that the page simulates. */
+  cases: readonly Preset[];
+}
+
+interface RawConsistency {
+  stress_seeds: number[];
+  scenarios: (RawProtocol["scenarios"][number] & { family: string })[];
+}
+
+/**
+ * M2 and M3 drove the same track with the same sensor noise and random streams.
+ * M3's "weak_start" cases use another path. The later studies drew their truth
+ * and noise in other ways, so typing one of their seeds here repeats nothing.
+ */
+export function parseStudies(
+  m2: { evaluation_seeds: number[] } & RawProtocol,
+  m3: RawConsistency,
+): readonly [m2: Study, m3: Study] {
+  const original = m3.scenarios.filter((s) => s.family === "original");
+  return [
+    { name: "M2", report: "m2_results.md", seeds: m2.evaluation_seeds, cases: parsePresets(m2) },
+    { name: "M3", report: "m3_results.md", seeds: m3.stress_seeds, cases: parsePresets({ scenarios: original }) },
+  ];
+}
+
 function sameFaults(spec: ScenarioSpec, preset: Preset): boolean {
   const key = (outages: Outage[], offsets: GpsOffset[]) =>
     JSON.stringify([
@@ -75,23 +106,32 @@ export function matchingPreset(spec: ScenarioSpec, presets: readonly Preset[]): 
 }
 
 /**
- * True when the spec regenerates a recording from the published M2 study.
- * Those seeds are consumed: a rerun is a reproduction, never new evidence.
+ * The study that published this exact recording, or null. Those seeds are
+ * consumed: a rerun is a reproduction, never new evidence.
  */
+export function studyOfRecording(
+  spec: ScenarioSpec,
+  base: ScenarioSpec,
+  studies: readonly Study[],
+): Study | null {
+  if (
+    spec.gpsNoiseStdM !== base.gpsNoiseStdM ||
+    spec.wheelNoiseStdMps !== base.wheelNoiseStdMps ||
+    spec.gyroNoiseStdRadps !== base.gyroNoiseStdRadps ||
+    spec.gyroBiasRadps !== base.gyroBiasRadps
+  )
+    return null;
+  return studies.find((s) => s.seeds.includes(spec.seed) && matchingPreset(spec, s.cases)) ?? null;
+}
+
+/** True when the spec regenerates a recording from the published M2 study. */
 export function isM2Recording(
   spec: ScenarioSpec,
   base: ScenarioSpec,
   presets: readonly Preset[],
   seeds: readonly number[],
 ): boolean {
-  return (
-    seeds.includes(spec.seed) &&
-    spec.gpsNoiseStdM === base.gpsNoiseStdM &&
-    spec.wheelNoiseStdMps === base.wheelNoiseStdMps &&
-    spec.gyroNoiseStdRadps === base.gyroNoiseStdRadps &&
-    spec.gyroBiasRadps === base.gyroBiasRadps &&
-    matchingPreset(spec, presets) !== null
-  );
+  return studyOfRecording(spec, base, [{ name: "M2", report: "m2_results.md", seeds, cases: presets }]) !== null;
 }
 
 const snap = (us: number) =>
