@@ -45,7 +45,7 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--gap-3);
-  min-height: 6.8em;
+  min-height: 5.4em;
   padding: 10px var(--gap-3);
   border-radius: var(--radius);
   background: var(--paper-2);

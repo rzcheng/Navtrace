@@ -4,7 +4,7 @@ import type { ChartId } from "../charts/charts.ts";
 import type { App, Mounted } from "../core/app.ts";
 import { DEFAULT_SPEC, DEVELOPMENT_SEED } from "../core/config.ts";
 import { METHODS } from "../core/contract.ts";
-import type { AppState, Outage } from "../core/contract.ts";
+import type { AppState } from "../core/contract.ts";
 import { createStage } from "../scene/stage.ts";
 import { mountControls } from "../ui/controls.ts";
 import { el, svg } from "../ui/dom.ts";
@@ -26,9 +26,7 @@ const WIDE = "(min-width: 1280px)";
 
 const MAIN_CHARTS: readonly ChartId[] = ["error", "uncertainty", "nis"];
 const MORE_CHARTS: readonly ChartId[] = ["heading", "bias"];
-/** The jump button lands this long before the outage, so its start is seen. */
-const LEAD_IN_S = 1;
-/** The opening run follows the robot closely up to here, then shows the whole track. */
+/** The opening run stays right behind the robot up to here, then rises to follow it from above. */
 const OPENING_CLOSE_UP_S = 8;
 
 type TabId = "controls" | "charts" | "numbers";
@@ -49,54 +47,18 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
   const phone = window.matchMedia(PHONE);
   const docked = window.matchMedia(DOCKED);
   const wide = window.matchMedia(WIDE);
-
-  // ---------------------------------------------------------------- intro
-
-  const action = el("button", { class: "btn btn-primary lab-action", type: "button", onclick: runAction });
-  const intro = el(
-    "header",
-    { class: "lab-intro" },
-    el("h1", { class: "lab-title" }, "Test a robot\u2019s position filter against GPS faults"),
-    el(
-      "p",
-      {},
-      "See how three position estimates hold up when a simulated robot loses GPS or receives wrong fixes.",
-    ),
-    action,
-  );
-
-  /** The outage worth jumping to: one with some good GPS before it, if there is any. */
-  const firstOutage = ({ spec: { outages } }: AppState): Outage | undefined =>
-    outages.find((o) => o.startUs > 0) ?? outages[0];
-
-  function runAction(): void {
-    const outage = firstOutage(store.get());
-    if (outage) app.seek(outage.startUs / 1e6 - LEAD_IN_S);
-    else {
-      // Only the outage is new: noise, seed and offsets stay as they are set.
-      app.setSpec({ outages: app.presetById(OPENING_PRESET).outages });
-      app.seek(0);
-    }
-    app.play();
-    if (!docked.matches) window.scrollTo({ top: 0 });
-  }
-  stops.push(
-    store.watch(
-      (s) => (firstOutage(s) ? "Jump to the GPS outage" : "Add a GPS outage and play"),
-      (text) => (action.textContent = text),
-    ),
-  );
+  const legendRoom = window.matchMedia(LEGEND_ROOM);
 
   // --------------------------------------------------------------- panels
 
   const controls = el("div", { class: "lab-controls-body" });
   const hideControls = panelButton("left", "Controls");
-  const leftScroll = el("div", { class: "lab-scroll" }, intro, controls);
+  const leftScroll = el("div", { class: "lab-scroll" }, controls);
   const left = el(
     "section",
     { class: "lab-panel lab-left", id: "lab-left", "aria-label": "Controls" },
     leftScroll,
-    // Once the heading has scrolled away, this keeps the fold button clear of what follows.
+    // Once the first row has scrolled away, this keeps the fold button clear of what follows.
     el("div", { class: "lab-bar", "aria-hidden": "true" }, "Controls"),
   );
 
@@ -111,7 +73,7 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
     ),
   );
   const tablist = el("div", { class: "lab-tablist", role: "tablist", "aria-label": "Panels" }, ...tabs);
-  // One tag for both tabs, since every number on them comes from the live run.
+  /** Phones only, where the tab row stays in view after the stage has scrolled away. */
   const liveTag = el("span", { class: "tag-live" }, "Live demo");
   const tabRow = el("div", { class: "lab-tabs" }, tablist, liveTag);
   const hideResults = panelButton("right", "Charts");
@@ -127,7 +89,7 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
   // ---------------------------------------------------------------- stage
 
   const legend = el("div", { class: "lab-legend" });
-  /** Phones only. Elsewhere the credit line and the results carry the tag. */
+  /** Phones only. Elsewhere the credit line carries the one tag for the whole screen. */
   const stageTag = el("p", { class: "lab-stage-tag" }, el("span", { class: "tag-live" }, "Live demo"));
   const credit = el("p", { class: "lab-credit" });
   const stage = el("div", { class: "lab-stage" });
@@ -135,6 +97,7 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
   const lab = el(
     "div",
     { class: "lab" },
+    el("h1", { class: "visually-hidden" }, "Lab"),
     el("div", { class: "lab-view" }, stage, legend, stageTag),
     timeline,
     // Each fold button comes just before its panel, as it does on screen.
@@ -161,8 +124,7 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
     const showRight = !docked.matches || open.right;
     lab.toggleAttribute("data-left", showLeft);
     lab.toggleAttribute("data-right", showRight);
-    // The heading stays readable when the panel is folded away.
-    controls.inert = action.inert = !showLeft;
+    left.hidden = !showLeft;
     right.hidden = !showRight;
 
     for (const node of tabs) {
@@ -217,6 +179,8 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
     // In a narrow view the legend strip spans the top of the track.
     const free = frame.width - covers.left - covers.right;
     const strip = legend.getBoundingClientRect();
+    // Where there is room for the full list it stays open, so the track keeps clear of it.
+    if (legendRoom.matches && legend.querySelector("[data-layout=list]")) covers.left = strip.right - frame.left;
     if (legend.querySelector("[data-layout=closed]") || stripPx === 0) stripPx = strip.height;
     // On a phone the legend has rows of its own above and below the track.
     const top = free < LEGEND_CLEAR_PX && !phone.matches ? strip.top - frame.top + Math.min(stripPx, strip.height) : 0;
@@ -286,13 +250,8 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
         const hash = engine.info.sources["src/ekf.cpp"]?.slice(0, 8);
         const build = `Compiled to WebAssembly with ${engine.info.compiler}${hash ? ` from src/ekf.cpp ${hash}` : ""}`;
         credit.replaceChildren(
-          el("span", { class: "tag-live" }, "Live demo"),
-          el(
-            "span",
-            { title: build },
-            "The real C++ filter, in your browser. Not evidence. ",
-            el("a", { href: "#evidence" }, "Published studies"),
-          ),
+          el("span", { class: "tag-live", title: build }, "Live demo"),
+          el("a", { href: "#evidence" }, "Published studies"),
         );
       },
     ),
@@ -302,7 +261,7 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
 
   parts.push(createStage(stage, app, { panes: [{ id: "lab", label: "", methods: METHODS }] }));
   // Next to two panels the open legend would cover the start of the track.
-  parts.push(mountLegend(legend, app, { startOpen: window.matchMedia(LEGEND_ROOM).matches }));
+  parts.push(mountLegend(legend, app, { startOpen: legendRoom.matches }));
   parts.push(mountTimeline(timeline, app));
   parts.push(mountControls(controls, app));
   render();
@@ -336,7 +295,7 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
 
   /**
    * The run opens right behind the robot. Once it has got going the camera
-   * rises to show the whole track, unless the viewer has taken over by then.
+   * rises to follow it from above, unless the viewer has taken over by then.
    */
   function openCloseUp(): void {
     store.set({ camera: "chase" });
@@ -429,7 +388,7 @@ function mountCharts(root: HTMLElement, app: App): Mounted {
       }
     },
   });
-  const row = el("label", { class: "lab-more" }, toggle, "Heading and gyro bias charts");
+  const row = el("label", { class: "lab-more" }, toggle, "Heading and gyro bias");
   root.append(main, row, more);
   mounted.push(...MAIN_CHARTS.map((chart) => add(main, chart)));
   return {

@@ -23,7 +23,7 @@ import {
   randomSeed,
 } from "./controls-model.ts";
 import { offsetPad } from "./controls-pad.ts";
-import { el } from "./dom.ts";
+import { el, svg } from "./dom.ts";
 import { MAX_OFFSET_M, faultLabel, faultRange, listFaults, toSeconds } from "./timeline-model.ts";
 
 type NoiseKey = "gpsNoiseStdM" | "wheelNoiseStdMps" | "gyroNoiseStdRadps" | "gyroBiasRadps";
@@ -61,22 +61,21 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
     // Only the faults change, so noise and seed settings survive the switch.
     app.setSpec(withPreset(spec(), app.presetById(scenario.value)));
   });
-  const summary = el("p", { id: "controls-scenario-summary", class: "muted small" });
+  const summary = el("p", { id: "controls-scenario-summary", class: "visually-hidden" });
   const reproduction = el(
     "p",
     { class: "controls-reproduction small", role: "status" },
   );
   const reproductionText = ({ name, report }: Study) => [
-    el("strong", {}, "Published study recording."),
-    ` This regenerates a recording from the ${name} study. It is a reproduction, not new evidence. `,
-    el("a", { href: docUrl(report as DocName), target: "_blank", rel: "noopener" }, `Read the ${name} report`),
+    el("strong", {}, "Reproduction"),
+    ` of a recording from the ${name} study, not new evidence. `,
+    el("a", { href: docUrl(report as DocName), target: "_blank", rel: "noopener" }, `${name} report`),
   ];
 
   // --------------------------------------------------------------- faults
 
   const startTime = el("strong", { class: "controls-start-time" });
   const startLine = el("p", { class: "controls-start" });
-  const startHint = el("p", { class: "muted small" }, "Estimates before that moment stay the same.");
 
   const secondsHelp = `Use a duration from 0.2 to ${DURATION_S} s.`;
   const duration = (id: string, label: string) =>
@@ -85,13 +84,14 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
   const offsetFor = duration("controls-offset-seconds", "Seconds of offset");
 
   const first = PRESETS.flatMap((preset) => preset.offsets)[0]!;
+  // The line above the two boxes gives the unit.
   const axis = (id: string, label: string, value: number) =>
-    numberField({ id, label, unit: "m", min: -MAX_OFFSET_M, max: MAX_OFFSET_M, value, help: OFFSET_LIMITS });
+    numberField({ id, label, min: -MAX_OFFSET_M, max: MAX_OFFSET_M, value, help: OFFSET_LIMITS });
   const east = axis("controls-east", "East", first.dx);
   const north = axis("controls-north", "North", first.dy);
-  const vectorText = el("p", { id: "controls-shift" });
+  const vectorText = el("p", { id: "controls-shift", class: "controls-shift" });
   const showVector = (dx: number, dy: number) => {
-    vectorText.textContent = `Spikes and offsets move GPS ${describeOffset(dx, dy)}.`;
+    vectorText.textContent = `Shift ${describeOffset(dx, dy)}`;
   };
   const pad = offsetPad((dx, dy) => {
     east.write(dx);
@@ -212,21 +212,23 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
     const vector = readVector();
     if (!vector) return (east.read() === null ? east : north).input.focus();
     if (vector.dx === 0 && vector.dy === 0) {
-      refuse(`${NO_SHIFT} Drag the handle or type a distance.`, row);
+      refuse(NO_SHIFT, row);
       return;
     }
     apply(addOffset(spec(), nextFixUs(app.store.get().timeS), durationS, vector.dx, vector.dy), row);
   }
 
-  const dropButton = el("button", { class: "btn", type: "button" }, "Drop GPS");
+  const faultButton = (name: string, spoken: string, icon: SVGElement) =>
+    el("button", { class: "btn controls-fault", type: "button", "aria-label": spoken }, icon, name);
+  const dropButton = faultButton("Drop GPS", "Drop GPS", fixRow([0, 0, null, null, 0, 0]));
   dropButton.addEventListener("click", () => {
     const durationS = dropFor.read();
     if (durationS === null) return dropFor.input.focus();
     apply(dropGps(spec(), nextFixUs(app.store.get().timeS), durationS), dropRow);
   });
-  const spikeButton = el("button", { class: "btn", type: "button" }, "Add a spike");
+  const spikeButton = faultButton("Spike", "Add a spike", fixRow([0, 0, 0, 1, 0, 0]));
   spikeButton.addEventListener("click", () => add("one fix", spikeRow));
-  const offsetButton = el("button", { class: "btn", type: "button" }, "Add an offset");
+  const offsetButton = faultButton("Offset", "Add an offset", fixRow([0, 0, 1, 1, 1, 1]));
   offsetButton.addEventListener("click", () => {
     const durationS = offsetFor.read();
     if (durationS === null) return offsetFor.input.focus();
@@ -234,15 +236,15 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
   });
   const clearButton = el("button", { class: "btn", type: "button" }, "Clear faults");
   clearButton.addEventListener("click", () => {
-    if (listFaults(spec()).length === 0) refuse("There are no faults to clear.", clearButton);
-    else setFaults({ outages: [], offsets: [] }, "All GPS faults cleared.", clearButton, false);
+    if (listFaults(spec()).length === 0) refuse("There are no faults to clear.", footRow);
+    else setFaults({ outages: [], offsets: [] }, "All GPS faults cleared.", footRow, false);
   });
 
   const action = (button: HTMLElement, ...rest: (Node | string)[]) =>
     el("div", { class: "controls-action" }, button, el("div", { class: "controls-action-rest" }, ...rest));
-  const dropRow = action(dropButton, "for", dropFor.label, dropFor.input, "s");
-  const spikeRow = action(spikeButton, "for one fix");
-  const offsetRow = action(offsetButton, "for", offsetFor.label, offsetFor.input, "s");
+  const dropRow = action(dropButton, dropFor.label, dropFor.input, "s");
+  const spikeRow = action(spikeButton, "1 fix");
+  const offsetRow = action(offsetButton, offsetFor.label, offsetFor.input, "s");
 
   // ---------------------------------------------------------- noise, seed
 
@@ -293,7 +295,8 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
     resetSaid.textContent = "";
     resetSaid.textContent = "Faults, noise and seed are back to the project's defaults.";
   });
-  const resetSaid = el("p", { class: "small", role: "status" });
+  const resetSaid = el("p", { class: "visually-hidden", role: "status" });
+  const footRow = el("div", { class: "controls-foot-row" }, clearButton, resetButton);
 
   // ----------------------------------------------------------------- tabs
 
@@ -329,41 +332,34 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
       "faults",
       "GPS faults",
       faultNote,
-      el("div", {}, startLine, startHint),
+      startLine,
       dropRow,
       dropFor.error,
       spikeRow,
       offsetRow,
       offsetFor.error,
-      vectorText,
       el(
         "div",
         { class: "controls-vector", role: "group", "aria-labelledby": "controls-shift" },
         pad.node,
-        el("div", { class: "field" }, east.label, east.input),
-        el("div", { class: "field" }, north.label, north.input),
+        vectorText,
+        el("div", { class: "field", style: { "grid-area": "east" } }, east.label, east.input),
+        el("div", { class: "field", style: { "grid-area": "north" } }, north.label, north.input),
       ),
       east.error,
       north.error,
-      clearButton,
     ),
     tab(
       "noise",
       "Noise",
       noiseNote,
-      el(
-        "p",
-        { class: "muted small" },
-        "These change the simulated sensors. Each GPS, wheel and gyro reading reports its noise (a standard deviation) squared as its variance, as in the project's generator. The filter's tuning file never changes.",
-      ),
+      el("p", { class: "muted small" }, "Simulated sensors only. The filter's tuning is fixed."),
       ...NOISE.map(({ key }) => noise[key].node),
-      el("p", { class: "muted small" }, "The filter is never told the true bias. It has to estimate it."),
     ),
     tab(
       "seed",
       "Seed",
       seedNote,
-      el("p", { class: "muted small" }, "The seed picks the random noise. The same seed always gives the same recording."),
       el("div", { class: "controls-seed" }, el("div", { class: "field" }, seedField.label, seedField.input), newSeed),
       seedField.error,
       el(
@@ -375,7 +371,7 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
       el(
         "div",
         { class: "controls-picks", role: "group", "aria-labelledby": "controls-consumed" },
-        el("p", { id: "controls-consumed", class: "small" }, "Consumed M2 study seeds, already evaluated"),
+        el("p", { id: "controls-consumed", class: "small" }, "M2 study seeds"),
         ...picks.slice(1),
       ),
     ),
@@ -394,6 +390,7 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
       button.tabIndex = chosen ? 0 : -1;
       body.hidden = !chosen;
       if (!chosen) continue;
+      clearButton.hidden = each !== "faults";
       if (focus) button.focus({ preventScroll: true });
       // Start at the top of the new settings if the last ones were scrolled.
       const hiddenPx = tabRow.getBoundingClientRect().bottom - body.getBoundingClientRect().top;
@@ -430,7 +427,7 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
     ),
     tabRow,
     ...tabs.map(({ body }) => body),
-    el("div", { class: "controls-foot" }, resetButton, resetSaid),
+    el("div", { class: "controls-foot" }, footRow, resetSaid),
     announcer,
     end,
     el("div", { class: "controls-more" }),
@@ -452,9 +449,8 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
       (startUs) => {
         if (canStartFault(startUs)) {
           startTime.textContent = `${toSeconds(startUs).toFixed(1)} s`;
-          if (!startTime.isConnected) startLine.replaceChildren("Faults start at the next fix, ", startTime);
-        } else startLine.textContent = "The playhead is at the end. Move it back to add a fault.";
-        startHint.hidden = !canStartFault(startUs);
+          if (!startTime.isConnected) startLine.replaceChildren("Start at ", startTime);
+        } else startLine.textContent = "Move the playhead back to add a fault.";
       },
     ),
     app.store.watch(
@@ -516,6 +512,13 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
       panel.remove();
     },
   };
+}
+
+/** GPS fixes in a row over time: 0 in place, 1 moved, null never sent. */
+function fixRow(fixes: readonly (0 | 1 | null)[]): SVGElement {
+  const flat = !fixes.includes(1);
+  const d = fixes.map((fix, i) => (fix === null ? "" : `M${2 + 5 * i} ${flat ? 5.5 : fix ? 1 : 10}v7`)).join("");
+  return svg("svg", { viewBox: "0 0 29 18", width: 29, height: 18, "aria-hidden": "true" }, svg("path", { d }));
 }
 
 /** What scrolls the panel: a box around it, or the page itself on a phone. */

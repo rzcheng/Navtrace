@@ -79,3 +79,14 @@ test("ellipses, GPS fixes and cameras change the picture", async ({ lab }) => {
     last = hash;
   }
 });
+
+test("the open legend counts as covered where it stays open", async ({ lab, page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await lab.open();
+  const legend = (await lab.legend.boundingBox())!;
+  const inset = page.locator(".lab-stage");
+  const left = () => inset.evaluate((node) => parseFloat(node.style.getPropertyValue("--stage-inset-left")));
+  await expect.poll(left).toBe(Math.round(legend.x + legend.width));
+  await lab.legend.getByRole("button", { name: "Close view options" }).click();
+  await expect.poll(left).toBeLessThan(legend.x + 1);
+});

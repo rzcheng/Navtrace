@@ -42,7 +42,7 @@ test("M2 seed 70002 with an early dropout and offset return matches the native r
   await lab.controls.getByRole("button", { name: "70002" }).click();
   await lab.settled();
   expect(await lab.spec()).toEqual(item.spec);
-  await expect(lab.controls).toContainText("It is a reproduction, not new evidence.");
+  await expect(lab.controls).toContainText("Reproduction of a recording from the M2 study, not new evidence.");
 
   const metrics = await lab.metrics();
   for (const method of METHODS) {

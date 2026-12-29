@@ -91,7 +91,7 @@
   gap: var(--gap-3);
 }
 .controls-body {
-  padding-bottom: var(--gap-5);
+  padding-bottom: var(--gap-4);
 }
 
 /* ------------------------------------------------------------------ faults */
@@ -105,7 +105,15 @@
   gap: var(--gap-3);
 }
 .controls-action .btn {
-  padding: 0 var(--gap-2);
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 10px;
+}
+.controls-fault svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
 }
 .controls-action-rest {
   display: flex;
@@ -118,12 +126,21 @@
 }
 .controls-vector {
   display: grid;
-  grid-template: "pad east" auto "pad north" auto / 144px minmax(0, 1fr);
+  grid-template: "pad shift" 1fr "pad east" auto "pad north" auto / 144px minmax(0, 1fr);
   gap: var(--gap-2) var(--gap-3);
-  align-items: end;
+  align-items: center;
+}
+.controls-shift {
+  grid-area: shift;
+  line-height: 1.3;
+}
+.controls-vector .field {
+  grid-template-columns: 2.7rem minmax(0, 1fr);
+  align-items: center;
 }
 .controls-vector input {
   width: 100%;
+  padding: 0 var(--gap-2);
 }
 .controls-pad {
   grid-area: pad;
@@ -340,16 +357,21 @@
 
 .controls .controls-foot {
   display: grid;
-  justify-items: start;
-  gap: var(--gap-2);
-  padding-block: var(--gap-4);
+  gap: var(--gap-3);
+  padding-block: var(--gap-3);
   border-top: 1px solid var(--line);
+}
+.controls-foot-row {
+  display: flex;
+  gap: var(--gap-2);
+}
+.controls-foot-row .btn {
+  padding: 0 var(--gap-3);
 }
 
 @container controls (min-width: 480px) {
   .controls-vector {
-    grid-template: "pad east north" auto / 168px minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
+    grid-template: "pad shift shift" auto "pad east north" auto / 168px minmax(0, 1fr) minmax(0, 1fr);
   }
 }
 

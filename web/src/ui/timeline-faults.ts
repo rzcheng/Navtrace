@@ -73,7 +73,7 @@ export function mountFaultLane(options: LaneOptions): FaultLane {
    */
   let under: { entry: Entry; others: Fault[]; key: string } | null = null;
 
-  const empty = el("p", { class: "timeline-empty" }, "No GPS faults in this run");
+  const empty = el("p", { class: "timeline-empty" }, "No GPS faults");
   lane.append(empty);
   if (!readOnly) {
     lane.append(

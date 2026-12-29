@@ -57,7 +57,7 @@ interface Decision {
 
 function readDecision(method: MethodId, gps: GpsDecisions, timeS: number): Decision {
   const i = nearestDecisionIndex(gps, timeS);
-  if (method === "dr") return { text: "Does not use GPS", limit: "", when: "", rejected: false, streak: "n/a" };
+  if (method === "dr") return { text: "Not used", limit: "", when: "", rejected: false, streak: "n/a" };
   if (i < 0) return { text: "No GPS fix yet", limit: "", when: "", rejected: false, streak: "0" };
   const rejected = gps.status[i] === GPS_STATUS.REJECTED;
   const limit = method === "gated" ? gps.threshold[i]! : NaN;
@@ -66,7 +66,7 @@ function readDecision(method: MethodId, gps: GpsDecisions, timeS: number): Decis
   const missing = timeS - fixS > GPS_PERIOD_S + 1e-6;
   return {
     text: `${rejected ? "Rejected" : "Accepted"}, ${nis}`,
-    limit: rejected ? `against a limit of ${limit.toFixed(2)}` : "",
+    limit: rejected ? `limit ${limit.toFixed(2)}` : "",
     when: missing ? `at ${seconds(fixS)}, no fix since` : `at ${seconds(fixS)}`,
     rejected,
     streak: String(rejectionStreak(gps, i)),
@@ -84,14 +84,14 @@ function readVerdict(state: AppState, index: number): Verdict {
   const { result, followed } = state;
   if (!result) {
     return state.phase === "error"
-      ? { state: "none", headline: "No run to show", detail: "The filter has not produced a result." }
-      : { state: "none", headline: "Waiting for the first run", detail: "The filter is loading." };
+      ? { state: "none", headline: "No run to show", detail: "" }
+      : { state: "none", headline: "Waiting for the first run", detail: "" };
   }
   if (followed === "truth") {
     return {
       state: "none",
-      headline: "You are following the true path",
-      detail: "Follow an EKF to compare its error with its own 95% ellipse.",
+      headline: "Following the truth",
+      detail: "",
     };
   }
   const { run, series } = result.methods[followed];
@@ -101,7 +101,7 @@ function readVerdict(state: AppState, index: number): Verdict {
     return {
       state: "none",
       headline: `${name} reports no uncertainty`,
-      detail: `It is ${meters(error)} off and has no ellipse to compare that with.`,
+      detail: `${meters(error)} off`,
     };
   }
   const { truth } = result.recording;
@@ -114,16 +114,16 @@ function readVerdict(state: AppState, index: number): Verdict {
     run.cov[at + 7]!,
   );
   if (distance === null) {
-    return { state: "none", headline: "No valid ellipse at this moment", detail: `${name} is ${meters(error)} off.` };
+    return { state: "none", headline: "No valid ellipse at this moment", detail: `${name}: ${meters(error)} off` };
   }
   const outside = distance > CHI2_95_2D;
   // Scaling the error vector until it meets the ellipse gives its reach that way.
   const reach = distance > 0 ? error * Math.sqrt(CHI2_95_2D / distance) : NaN;
-  const reaches = Number.isFinite(reach) ? ` The ellipse reaches ${meters(reach)} in that direction.` : "";
+  const reaches = Number.isFinite(reach) ? `, ellipse reaches ${meters(reach)} that way` : "";
   return {
     state: outside ? "outside" : "inside",
-    headline: `Error is ${outside ? "outside" : "inside"} the filter's own 95% ellipse`,
-    detail: `${name} is ${meters(error)} off.${reaches}`,
+    headline: `Truth ${outside ? "outside" : "inside"} its 95% ellipse`,
+    detail: `${name}: ${meters(error)} off${reaches}`,
   };
 }
 
@@ -243,7 +243,7 @@ export function mountReadouts(root: HTMLElement, app: App): Mounted {
           "p",
           { class: "readouts-subtitle" },
           el("strong", {}, "Whole run"),
-          el("span", { class: "muted" }, "this demo run only", seed.node),
+          el("span", { class: "muted" }, seed.node),
         ),
         table("run", "Metrics for the whole of this demo run", [
           "RMSE (m)",
@@ -256,23 +256,23 @@ export function mountReadouts(root: HTMLElement, app: App): Mounted {
     el(
       "details",
       { class: "readouts-help" },
-      el("summary", {}, "What these numbers mean"),
+      el("summary", {}, "Terms"),
       el(
         "dl",
         {},
-        term("Error now", "Distance from the estimate to the true position. The filter never sees the truth."),
+        term("Error now", "Distance from the estimate to the true position."),
         term(
           "95% semi-major axis",
-          "Half the longest width of the ellipse the filter expects to contain the truth 95% of the time. It is the filter's own claim, so it can be wrong. Even with a correct filter, the truth falls outside about 5% of the time.",
+          "Half the length of the area where the filter expects the truth 95% of the time. Its own claim, which can be wrong.",
         ),
         term(
           "NIS",
-          "Normalized innovation squared: how far a GPS fix lands from the prediction, squared and scaled by the uncertainty the filter expects. The gated EKF rejects a fix above its limit. The basic EKF has no limit.",
+          "Normalized innovation squared: how surprising a fix is to the filter. The gated EKF rejects fixes above its limit.",
         ),
-        term("RMSE", "Root mean square position error over all 60 seconds."),
+        term("RMSE", "Root mean square position error over 60 s."),
         term(
           "Clean and faulty fixes",
-          "Faulty means the simulator added an offset to that fix. The filters are never told which is which.",
+          "The simulator moved the faulty ones. The filters are not told.",
         ),
       ),
     ),
@@ -284,7 +284,7 @@ export function mountReadouts(root: HTMLElement, app: App): Mounted {
   let shownResult: RunResult | null | undefined;
 
   function renderRun(result: RunResult | null): void {
-    seed.set(result ? `, seed ${result.recording.spec.seed}` : "");
+    seed.set(result ? `Seed ${result.recording.spec.seed}` : "");
     for (const { id, cells } of rows) {
       const metrics = result?.methods[id].metrics;
       cells.rmse.set(metrics ? fixed(metrics.positionRmseM) : "");

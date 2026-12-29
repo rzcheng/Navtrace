@@ -158,7 +158,7 @@ test("clearing the faults brings back the untouched recording", async ({ lab }) 
   await lab.settled();
   expect(await lab.spec()).toMatchObject({ outages: [], offsets: [] });
   await expect(lab.controls.getByLabel("Scenario")).toHaveValue("nominal");
-  await expect(lab.faults.getByText("No GPS faults in this run")).toBeVisible();
+  await expect(lab.faults.getByText("No GPS faults")).toBeVisible();
   expect(await lab.digest()).toBe(nominal);
 });
 
@@ -281,7 +281,7 @@ for (const [width, height] of [
 
 test("a rerun of a published recording names its study", async ({ lab }) => {
   await lab.open();
-  const note = lab.controls.getByText("Published study recording.");
+  const note = lab.controls.getByText("Reproduction", { exact: true });
   await expect(note).toHaveCount(0);
   for (const [preset, seed, study] of [
     ["dropout", 81001, "M3"],
@@ -289,9 +289,9 @@ test("a rerun of a published recording names its study", async ({ lab }) => {
   ] as const) {
     await lab.preset(preset, seed);
     await expect(note.locator("..")).toContainText(
-      `This regenerates a recording from the ${study} study. It is a reproduction, not new evidence.`,
+      `Reproduction of a recording from the ${study} study, not new evidence.`,
     );
-    await expect(lab.controls.getByRole("link", { name: `Read the ${study} report` })).toHaveAttribute(
+    await expect(lab.controls.getByRole("link", { name: `${study} report` })).toHaveAttribute(
       "href",
       `https://github.com/rzcheng/Navtrace/blob/main/docs/${study.toLowerCase()}_results.md`,
     );
@@ -315,4 +315,13 @@ test("there is no control for the filter's own tuning", async ({ lab }) => {
   expect(names.length).toBeGreaterThan(10);
   expect(names.filter((name) => name.trim() === "")).toEqual([]);
   expect(names.filter((name) => /process|prior|threshold|gate|chi|tuning/i.test(name))).toEqual([]);
+});
+
+test("the fault buttons and the offset pad fit without scrolling at 1440 by 900", async ({ lab, page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openNominal(lab, 10);
+  for (const name of ["Drop GPS", "Add a spike", "Add an offset", "Clear faults", "Reset to defaults"]) {
+    expect(await uncovered(lab.controls.getByRole("button", { name })), name).toBe(1);
+  }
+  expect(await uncovered(lab.controls.getByRole("slider", { name: /^GPS shift/ }))).toBe(1);
 });

@@ -46,7 +46,7 @@ test("the table and headers show this run's own numbers", async ({ lab, page }) 
       `${metrics[id].finalPositionErrorM.toFixed(2)} m`,
     );
   }
-  await expect(page.getByRole("main")).toContainText("It is a reproduction, not new evidence.");
+  await expect(page.getByRole("main")).toContainText("Reproduction of a recording from the M2 study, not new evidence.");
   // The published column is labelled as such and names its report.
   const study = page.getByRole("region", { name: "Beside the published study" });
   await expect(study.getByText("Published study", { exact: true })).toBeVisible();
@@ -87,7 +87,7 @@ test("compare names the study whose recording it repeats", async ({ lab, page })
   await lab.open("compare");
   const note = page.locator(".compare-note");
   await lab.preset("dropout", 81001);
-  await expect(note).toContainText("published M3 study");
+  await expect(note).toContainText("Reproduction of a recording from the M3 study");
   await expect(note.getByRole("link")).toHaveAttribute("href", /\/docs\/m3_results\.md$/);
   await lab.preset("spikes", 81001);
   await expect(note).not.toContainText("study");

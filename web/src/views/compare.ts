@@ -39,7 +39,7 @@ const PAIRS: readonly { ids: readonly [MethodId, MethodId]; name: string }[] = [
   { ids: ["dr", "gated"], name: "DR and gated" },
 ];
 const CAMERAS: readonly { mode: CameraMode; name: string; hint: string }[] = [
-  { mode: "orbit", name: "Orbit", hint: "Look around freely" },
+  { mode: "orbit", name: "Orbit", hint: "Follows the robot. Drag to turn" },
   { mode: "chase", name: "Chase", hint: "Drive behind the real robot" },
   { mode: "top", name: "Top", hint: "Look straight down" },
 ];
@@ -59,10 +59,10 @@ export function describeRun(result: RunResult): string {
   const clean = cleanAccepted + cleanRejected;
   const faulty = faultAccepted + faultRejected;
   const fixes = (n: number, kind: string) => `${n} ${kind} ${n === 1 ? "fix" : "fixes"}`;
-  if (clean + faulty === 0) return "In this run no GPS fix reached the filters.";
-  if (faulty === 0) return `In this run the gate rejected ${cleanRejected} of ${fixes(clean, "clean")}. There were no faulty ones.`;
-  if (clean === 0) return `In this run the gate rejected ${faultRejected} of ${fixes(faulty, "faulty")}. There were no clean ones.`;
-  return `In this run the gate rejected ${faultRejected} of ${fixes(faulty, "faulty")} and ${cleanRejected} of ${clean} clean ${clean === 1 ? "one" : "ones"}.`;
+  if (clean + faulty === 0) return "No GPS fix arrived";
+  if (faulty === 0) return `Gate rejected ${cleanRejected} of ${fixes(clean, "clean")}`;
+  if (clean === 0) return `Gate rejected ${faultRejected} of ${fixes(faulty, "faulty")}`;
+  return `Gate rejected ${faultRejected} of ${faulty} faulty and ${cleanRejected} of ${fixes(clean, "clean")}`;
 }
 
 /** Largest distance between the two EKFs at any moment of a run, in meters. */
@@ -165,7 +165,7 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
   const pairField = el(
     "div",
     { class: "compare-pair field" },
-    el("label", { for: "compare-pair" }, "Panes"),
+    el("label", { for: "compare-pair", class: "visually-hidden" }, "Panes"),
     pairSelect,
   );
   const cameras = CAMERAS.map(({ mode, name, hint }) => {
@@ -179,20 +179,16 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
   });
   const cameraField = el(
     "div",
-    { class: "compare-camera", role: "group", "aria-labelledby": "compare-camera-title" },
-    el("span", { class: "compare-camera-title", id: "compare-camera-title" }, "Camera"),
-    el("div", { class: "compare-segments" }, ...cameras),
+    { class: "compare-camera compare-segments", role: "group", "aria-label": "Camera" },
+    ...cameras,
   );
 
   const top = el(
     "header",
     { class: "compare-top" },
-    el(
-      "div",
-      { class: "compare-title" },
-      el("h1", {}, "One recording, three estimates"),
-      el("p", { class: "muted" }, "Each pane replays the same sensor data. The white line is the true path."),
-    ),
+    el("h1", { class: "visually-hidden" }, "Compare"),
+    el("div", { class: "compare-scenarios compare-segments", role: "group", "aria-label": "Scenario" }, ...scenarioButtons),
+    el("div", { class: "compare-scenario-select field" }, el("label", { for: "compare-scenario" }, "Scenario"), scenarioSelect),
     el(
       "div",
       { class: "compare-seed" },
@@ -201,8 +197,6 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
       newSeed,
       seedField.error,
     ),
-    el("div", { class: "compare-scenarios compare-segments", role: "group", "aria-label": "Scenario" }, ...scenarioButtons),
-    el("div", { class: "compare-scenario-select field" }, el("label", { for: "compare-scenario" }, "Scenario"), scenarioSelect),
     el("div", { class: "compare-said" }, live(), sentence, note),
     pairField,
     cameraField,
@@ -223,8 +217,8 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
       el(
         "dl",
         {},
-        item("Error now", error),
-        item("Its 95% ellipse", ellipse),
+        item("Error", error),
+        item("95% ellipse", ellipse),
         item("GPS used / rejected", gps),
       ),
     );
@@ -293,9 +287,15 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
   );
   const settlingNote = el("p", { class: "muted small" });
   const publishedBox = el("div", { class: "compare-published" });
-  const rerunText = el("p", { id: "compare-reruns-title" });
   const seedButtons = M2_SEEDS.map((seed) =>
     el("button", { class: "btn num", type: "button", onclick: () => rerunStudySeed(seed) }, String(seed)),
+  );
+
+  const reruns = el(
+    "div",
+    { class: "compare-reruns", role: "group", "aria-labelledby": "compare-reruns-title" },
+    el("p", { id: "compare-reruns-title" }, "Reproduce a study seed, not new evidence"),
+    ...seedButtons,
   );
 
   /** Same seed and the study's own noise, so the recording is the study's. */
@@ -319,12 +319,7 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
       { "aria-labelledby": "compare-study-title" },
       el("div", { class: "compare-heading" }, el("h2", { id: "compare-study-title" }, "Beside the published study")),
       publishedBox,
-      el(
-        "div",
-        { class: "compare-reruns", role: "group", "aria-labelledby": "compare-reruns-title" },
-        rerunText,
-        ...seedButtons,
-      ),
+      reruns,
     ),
   );
 
@@ -361,12 +356,8 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
     );
     const dwell = plainSeconds(SETTLING.dwellUs);
     settlingNote.textContent =
-      "RMSE is the root mean square error over the whole recording. Clean and faulty are the simulator's labels; the filters never see them." +
-      (windows.length > 0
-        ? ` A method has settled once its error stays at or below ${SETTLING.limitM} m for ${dwell}. The time given is when that stretch begins, counted from when the fault ends.`
-        : preset
-          ? ""
-          : " Settling is only defined for the five study scenarios.");
+      windows.length > 0 ? `Settled: error at or below ${SETTLING.limitM} m for ${dwell}.` : "";
+    settlingNote.hidden = windows.length === 0;
   }
 
   function renderPublished(result: RunResult, preset: Preset | null): void {
@@ -374,7 +365,7 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
     const published = M2_RMSE.find((r) => r.id === preset?.id);
     if (!published) {
       publishedBox.replaceChildren(
-        el("p", {}, "These faults are your own, so there is no published result to show."),
+        el("p", {}, "No published result for your own faults."),
       );
       return;
     }
@@ -396,7 +387,7 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
           {},
           el("th", { scope: "col" }, "Position RMSE"),
           el("th", { scope: "col" }, live(), el("span", { class: "compare-sub" }, `Seed ${spec.seed}`)),
-          el("th", { scope: "col" }, study(), el("span", { class: "compare-sub" }, "Median [lowest, highest]")),
+          el("th", { scope: "col" }, study(), el("span", { class: "compare-sub" }, `Median [range], ${M2_SEEDS.length} seeds`)),
         ),
       ),
       el(
@@ -419,9 +410,7 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
       el(
         "p",
         { class: "small" },
-        `The study ran seeds ${M2_SEEDS.slice(0, -1).join(", ")} and ${M2_SEEDS.at(-1)}. One demo run is a single draw of the noise, so it can land outside that range. Source: `,
         el("a", { href: docUrl(doc), target: "_blank", rel: "noopener" }, `docs/${doc}`),
-        ".",
       ),
     );
   }
@@ -444,14 +433,9 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
       el(
         "section",
         { class: "compare-charts", "aria-labelledby": "compare-charts-title" },
-        el("div", { class: "compare-heading" }, el("h2", { id: "compare-charts-title" }, "Over time"), live()),
+        el("h2", { class: "visually-hidden", id: "compare-charts-title" }, "Over time"),
         errorChart,
         nisChart,
-      ),
-      el(
-        "p",
-        { class: "compare-caption muted small" },
-        "EKF stands for extended Kalman filter. Its 95% ellipse is the area where the filter itself expects the true position to be 95% of the time. The two sizes are half the ellipse's length and half its width. The gated EKF is the same filter with one extra step: it rejects a GPS fix that lands too far from its prediction.",
       ),
       results,
     ),
@@ -469,6 +453,7 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
   phone.addEventListener("change", buildStage);
   parts.push(mountTimeline(timeline, app));
   parts.push(mountChart(errorChart, app, { chart: "error", methods: METHODS, height: 190 }));
+  errorChart.querySelector(".charts-head")!.prepend(live());
   parts.push(mountChart(nisChart, app, { chart: "nis", methods: ["ekf", "gated"], height: 190 }));
 
   // --------------------------------------------------------------- updates
@@ -488,14 +473,14 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
       const claim = outside[id];
       if (!claim || !series.majorAxisM || !series.minorAxisM) {
         write(ellipse, "none");
-        write(gps, "ignores GPS");
-        write(verdict, "Reports no uncertainty");
+        write(gps, "none");
+        write(verdict, "");
         continue;
       }
       const major = series.majorAxisM[index]!;
-      write(ellipse, `${fixed(major, major < 100 ? 2 : 0)} \u00d7 ${meters(series.minorAxisM[index])}`);
+      write(ellipse, `\u00b1${fixed(major, major < 100 ? 2 : 0)} \u00d7 ${meters(series.minorAxisM[index])}`);
       const isOutside = claim[index] === 1;
-      write(verdict, isOutside ? "Truth is outside its ellipse" : "Truth is inside its ellipse");
+      write(verdict, isOutside ? "Truth outside ellipse" : "Truth inside ellipse");
       verdict.toggleAttribute("data-outside", isOutside);
       const last = nearestDecisionIndex(run.gps, timeS);
       write(gps, last < 0 ? "0 / 0" : `${counts[id]!.accepted[last]} / ${counts[id]!.rejected[last]}`);
@@ -513,12 +498,9 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
         custom.hidden = preset !== null;
         scenarioSelect.value = preset?.id ?? "";
         // The study only ran its own five scenarios.
-        rerunText.textContent = preset
-          ? "Rerun a study seed. It reproduces a published recording and adds no new evidence."
-          : "The M2 study never ran these faults. Pick one of the five scenarios above to rerun a study seed.";
+        reruns.hidden = preset === null;
         const published = publishedStudy(spec)?.name === "M2";
         seedButtons.forEach((button, i) => {
-          button.disabled = preset === null;
           button.setAttribute("aria-pressed", String(published && M2_SEEDS[i] === spec.seed));
         });
       },
@@ -559,29 +541,28 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
     const link = (text: string, onclick: () => void) => el("button", { class: "compare-link", type: "button", onclick }, text);
     if (!hasStandardNoise(spec)) {
       parts.push(
-        "The sensor noise or gyro bias was changed in the lab, so this run does not use the study's settings. ",
+        "Noise changed in the lab. ",
         link("Use the study's settings", () => app.setSpec(Object.fromEntries(NOISE_KEYS.map((key) => [key, DEFAULT_SPEC[key]])))),
-        ". ",
+        "\u2003",
       );
     } else if (study) {
       parts.push(
-        `Same recording as in the published ${study.name} study (`,
+        `Reproduction of a recording from the ${study.name} study, not new evidence. `,
         el("a", { href: docUrl(study.report as DocName), target: "_blank", rel: "noopener" }, `docs/${study.report}`),
-        "). It is a reproduction, not new evidence. ",
+        "\u2003",
       );
     }
     const gapM = widestGap(result);
     const other = preset && COUNTERPART[preset.id];
     if (gapM < ALIKE_M) {
       parts.push(
-        `The two EKFs are never more than ${meters(Math.ceil(gapM * 100) / 100)} apart in this run. `,
-        link("Show a case where they differ", () => showCase(EXAMPLE.preset, EXAMPLE.timeS)),
+        gapM === 0 ? "The two EKFs are identical. " : `The two EKFs stay within ${meters(Math.ceil(gapM * 100) / 100)} of each other. `,
+        link("A case where they differ", () => showCase(EXAMPLE.preset, EXAMPLE.timeS)),
       );
     } else if (other) {
       parts.push(
-        "One case does not settle whether a gate helps. Compare it with ",
+        "One case only. See also ",
         link(app.presetById(other.id).label, () => showCase(other.id, other.timeS)),
-        ".",
       );
     }
     note.hidden = parts.length === 0;
@@ -657,8 +638,8 @@ function rangePlot(rows: readonly RangeRow[]): HTMLElement {
     el(
       "div",
       { class: "compare-range-key" },
-      el("span", {}, mark("now", "0"), "This demo run"),
-      el("span", {}, mark("span", "0"), "Published range, with the median marked"),
+      el("span", {}, mark("now", "0"), "This run"),
+      el("span", {}, mark("span", "0"), "Published range and median"),
     ),
   );
 }

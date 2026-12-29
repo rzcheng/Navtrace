@@ -85,7 +85,7 @@ export function mountTimeline(root: HTMLElement, app: App, options: TimelineOpti
     { class: "timeline-legend", "aria-label": "GPS decision marks" },
     el("li", {}, legendMark("M2 4.500v7M7 4.500v7M12 4.500v7", "var(--ink)"), "Accepted"),
     el("li", {}, legendMark("M4 1l6 14M10 1L4 15", "var(--bad)"), "Rejected"),
-    el("li", {}, legendMark("M1 4.500v7M13 4.500v7", "var(--ink)"), "Gap: no fix"),
+    el("li", {}, legendMark("M1 4.500v7M13 4.500v7", "var(--ink)"), "No fix"),
   );
 
   // ---------------------------------------------------------------- lanes
@@ -156,7 +156,6 @@ export function mountTimeline(root: HTMLElement, app: App, options: TimelineOpti
         { class: "timeline-clock" },
         clock,
         el("span", {}, "s"),
-        el("span", { class: "timeline-clock-total muted small" }, `of ${DURATION_S} s`),
       ),
       legend,
       el("div", { class: "timeline-speeds", role: "group", "aria-label": "Playback speed" }, ...speedButtons),

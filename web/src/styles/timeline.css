@@ -476,7 +476,6 @@ button.timeline-fault:hover .timeline-fault-body,
   .timeline-long,
   .timeline-speeds,
   .timeline-button-text,
-  .timeline-clock-total,
   .timeline-number[data-minor] {
     display: none;
   }

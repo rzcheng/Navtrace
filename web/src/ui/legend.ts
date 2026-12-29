@@ -7,7 +7,7 @@ import { pathKey } from "./readouts.ts";
 
 const PATHS: readonly PathId[] = ["truth", "dr", "ekf", "gated"];
 const CAMERAS: readonly { mode: CameraMode; name: string; hint: string }[] = [
-  { mode: "orbit", name: "Orbit", hint: "Look around freely" },
+  { mode: "orbit", name: "Orbit", hint: "Follows the robot. Drag to turn" },
   { mode: "chase", name: "Chase", hint: "Drive behind the followed path" },
   { mode: "top", name: "Top", hint: "Look straight down" },
 ];
@@ -117,7 +117,7 @@ export function mountLegend(root: HTMLElement, app: App, { startOpen = true } = 
     "div",
     { class: "legend-more", id: `${group}-more` },
     el("div", { class: "legend-overlays", role: "group", "aria-label": "Marks on the track" }, ellipses, gps),
-    el("p", { class: "legend-note" }, "The robot is drawn large so it can be seen. The filter treats it as a point."),
+    el("p", { class: "legend-note" }, "Robot not to scale"),
   );
   const expand = el("button", { class: "legend-expand", type: "button", "aria-controls": `${group}-more` });
   const panel = el(
