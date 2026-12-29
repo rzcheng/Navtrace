@@ -31,7 +31,7 @@ export interface ChartOptions {
   chart: ChartId;
   /** Which methods to plot. Hidden paths are left out. Default: all. */
   methods?: readonly MethodId[];
-  /** Height of the drawing in px, without title and key. Default 140. */
+  /** Height of the drawing in px, without title and key. Default 116. */
   height?: number;
   /** The run after the playhead: faint (default) or hidden. */
   future?: "faint" | "hidden";
@@ -47,7 +47,7 @@ const LEFT = 42;
 const RIGHT = 46;
 const FAULT_ROW = 15;
 const TIME_ROW = 19;
-const MIN_PANEL = 60;
+const MIN_PANEL = 56;
 const LABEL_GAP = 13;
 /** How often the numbers in the key change during playback, in ms. */
 const VALUE_PERIOD_MS = 120;
@@ -97,7 +97,7 @@ let nextId = 0;
 
 /** Mounts one live time chart that shares the app playhead. */
 export function mountChart(root: HTMLElement, app: App, options: ChartOptions): Mounted {
-  const { chart, methods = METHODS, height = 140, future = "faint", scaleWith = methods } = options;
+  const { chart, methods = METHODS, height = 116, future = "faint", scaleWith = methods } = options;
   const text = CHART_TEXT[chart];
   const id = `charts-${nextId++}`;
 
@@ -107,6 +107,7 @@ export function mountChart(root: HTMLElement, app: App, options: ChartOptions): 
     { class: "charts-fit", type: "button", "aria-pressed": "false", hidden: true, onclick: toggleFit },
     "Fit to EKF",
   );
+  const rejectedHint = el("p", { class: "charts-hint", hidden: true }, swatch("cross", "gated"), "Rejected fix");
   const body = el("div", { class: "charts-body" });
   const message = el("p", { class: "charts-message" });
   const tip = el("div", { class: "charts-tip", hidden: true });
@@ -116,7 +117,7 @@ export function mountChart(root: HTMLElement, app: App, options: ChartOptions): 
   const figure = el(
     "figure",
     { class: "charts", "data-chart": chart, "aria-labelledby": `${id}-title` },
-    el("div", { class: "charts-head" }, title, fitButton),
+    el("div", { class: "charts-head" }, title, fitButton, rejectedHint),
     el("p", { class: "visually-hidden", id: `${id}-about` }, text.about),
     body,
     message,
@@ -186,7 +187,7 @@ export function mountChart(root: HTMLElement, app: App, options: ChartOptions): 
     tableNow = [];
     tableBody.replaceChildren();
     if (!result || panels.length === 0) {
-      fitButton.hidden = true;
+      fitButton.hidden = rejectedHint.hidden = true;
       hideCursor();
       return;
     }
@@ -196,6 +197,7 @@ export function mountChart(root: HTMLElement, app: App, options: ChartOptions): 
     const canFit = flattensEkf(basis);
     fitButton.hidden = !canFit;
     fitButton.setAttribute("aria-pressed", String(fit));
+    rejectedHint.hidden = !panels.some((panel) => panel.dots.some(({ gps }) => gps.status.includes(GPS_STATUS.REJECTED)));
     faults = listFaults(result.recording.spec);
     const share = Math.max(MIN_PANEL, (height - FAULT_ROW - TIME_ROW) / panels.length);
     const scale = scaleFor(chart, basis, Math.min(5, Math.max(2, Math.floor(share / 28))), fit && canFit);
@@ -361,10 +363,21 @@ export function mountChart(root: HTMLElement, app: App, options: ChartOptions): 
 
   function buildKey(view: PanelView, panel: Panel): void {
     const items: Node[] = [];
-    if (panel.path) items.push(el("li", { class: "charts-owner" }, IDENTITY[panel.path].name));
+    if (panel.path) {
+      const { name, short } = IDENTITY[panel.path];
+      items.push(
+        el(
+          "li",
+          { class: "charts-owner" },
+          el("span", { class: "charts-name" }, name),
+          el("span", { class: "charts-short", "aria-hidden": "true" }, short),
+        ),
+      );
+    }
     const add = (mark: string, path: PathId | null, name: string, short: string, chars: number, read: KeyItem["read"]) => {
       // Room for the longest reading, so the key does not reflow in playback.
-      const value = el("span", { class: "charts-value", style: { "min-width": `${chars}ch` } });
+      // Its decimal point is about half as wide as a digit.
+      const value = el("span", { class: "charts-value", style: { "min-width": `${Math.max(0, chars - 0.5)}ch` } });
       const item = el(
         "li",
         {},
@@ -384,13 +397,14 @@ export function mountChart(root: HTMLElement, app: App, options: ChartOptions): 
     }
     if (panel.outside) {
       const { outside } = panel;
-      add("outside", null, "True position in ellipse", "Truth in ellipse", 3, (timeS) => {
-        const out = outside[sampleIndex(timeS, outside.length)] === 1;
-        return { text: out ? "no" : "yes", state: out ? "outside" : "inside" };
-      });
+      // Only there while it is true: a red word in step with the red strip.
+      add("outside", null, "Truth outside ellipse", "Outside", 0, (timeS) => ({
+        text: "",
+        state: outside[sampleIndex(timeS, outside.length)] === 1 ? "outside" : "inside",
+      }));
     }
     for (const dots of panel.dots) {
-      add(dots.path === "ekf" ? "dot" : "ring", dots.path, dots.name, dots.short, dots.path === "ekf" ? 6 : 13, (timeS) => {
+      add(dots.path === "ekf" ? "dot" : "ring", dots.path, dots.name, dots.short, dots.path === "ekf" ? 6 : 14, (timeS) => {
         const at = currentDecision(dots.gps, timeS);
         if (at < 0) return { text: "no fix", state: "none" };
         // Only the gated filter can say no, so only it needs the word.
@@ -398,15 +412,12 @@ export function mountChart(root: HTMLElement, app: App, options: ChartOptions): 
         return { text: now, state: decisionWord(dots.gps, at) };
       });
     }
-    if (panel.dots.some((d) => d.path === "gated")) {
-      items.push(el("li", { class: "charts-hint" }, swatch("cross", "gated"), "rejected"));
-    }
     view.key.replaceChildren(...items);
   }
 
-  // "rad/s" three times over would push the key onto three lines.
-  const inKey = (value: number) => (chart === "bias" ? formatValue(chart, value) : withUnit(chart, value));
-  const decisionText = ({ gps }: Dots, at: number) => `${formatValue(chart, gps.nis[at]!)} ${decisionWord(gps, at)}`;
+  // The title already gives the unit, and the key has to fit on one line.
+  const inKey = (value: number) => (CHART_TEXT[chart].unit === "\u00b0" ? withUnit(chart, value) : formatValue(chart, value));
+  const decisionText = ({ gps }: Dots, at: number) => `${formatValue(chart, gps.nis[at]!)}, ${decisionWord(gps, at)}`;
 
   // ------------------------------------------------------------ every frame
 

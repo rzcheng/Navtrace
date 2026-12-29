@@ -70,7 +70,7 @@ export const CHART_TEXT: Record<ChartId, ChartText> = {
     absent: "Dead reckoning keeps no estimate of its own uncertainty.",
   },
   nis: {
-    title: "GPS surprise per fix (NIS, log scale)",
+    title: "GPS surprise per fix (NIS, log)",
     about:
       "NIS, the normalized innovation squared, is the squared distance between a GPS fix and the filter's " +
       "prediction, divided by the spread the filter expects. It has no units. The gate rejects a fix above the line.",

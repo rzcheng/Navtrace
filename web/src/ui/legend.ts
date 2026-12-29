@@ -1,7 +1,6 @@
 import "../styles/legend.css";
 import type { App, Mounted } from "../core/app.ts";
 import type { CameraMode, PathId } from "../core/contract.ts";
-import { ROBOT_SCALE } from "../scene/robot.ts";
 import { el, svg } from "./dom.ts";
 import { IDENTITY } from "./identity.ts";
 import { pathKey } from "./readouts.ts";
@@ -14,7 +13,7 @@ const CAMERAS: readonly { mode: CameraMode; name: string; hint: string }[] = [
 ];
 /**
  * Roomy windows get the full list. Smaller ones start with a single row of keys
- * that opens downward, so the track stays in view.
+ * and the camera switch that opens downward, so the track stays in view.
  */
 const ROOMY = "(min-width: 900px) and (min-height: 760px)";
 
@@ -118,7 +117,7 @@ export function mountLegend(root: HTMLElement, app: App, { startOpen = true } = 
     "div",
     { class: "legend-more", id: `${group}-more` },
     el("div", { class: "legend-overlays", role: "group", "aria-label": "Marks on the track" }, ellipses, gps),
-    el("div", { class: "legend-cameras", role: "group", "aria-label": "Camera" }, ...cameras),
+    el("p", { class: "legend-note" }, "The robot is drawn large so it can be seen. The filter treats it as a point."),
   );
   const expand = el("button", { class: "legend-expand", type: "button", "aria-controls": `${group}-more` });
   const panel = el(
@@ -131,8 +130,8 @@ export function mountLegend(root: HTMLElement, app: App, { startOpen = true } = 
       el("span", { class: "legend-column", "aria-hidden": "true" }, "Follow"),
     ),
     el("ul", { class: "legend-paths" }, ...paths),
+    el("div", { class: "legend-cameras", role: "group", "aria-label": "Camera" }, ...cameras),
     more,
-    (ROBOT_SCALE as number) !== 1 && el("p", { class: "legend-note" }, `Robot drawn at ${ROBOT_SCALE} times life size.`),
     expand,
   );
 
@@ -143,8 +142,8 @@ export function mountLegend(root: HTMLElement, app: App, { startOpen = true } = 
     panel.dataset.layout = !open ? "closed" : roomy.matches ? "list" : "row";
     more.hidden = !open;
     expand.setAttribute("aria-expanded", String(open));
-    expand.setAttribute("aria-label", open ? "Show fewer view options" : "Show all view options");
-    expand.textContent = open ? "Less" : "View";
+    expand.setAttribute("aria-label", open ? "Close view options" : "Show all view options");
+    expand.textContent = open ? "Close" : "Options";
   };
   expand.addEventListener("click", () => setOpen(!open));
   const onResize = () => setOpen(roomy.matches && (startOpen || open));

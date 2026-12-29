@@ -1,12 +1,16 @@
 /*
  * Sits on the tarmac in one of three layouts:
- *   closed  one row of keys
- *   row     the same row, with the other choices below it, for small windows
+ *   closed  the keys and the camera switch, side by side if there is room
+ *   row     the same, with the other choices below, for small windows
  *   list    a panel with full names, for roomy windows
  */
 .legend {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  /* Colors that only make sense on this dark ground. */
+  forced-color-adjust: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
   width: max-content;
   max-width: 100%;
   padding: 4px;
@@ -92,8 +96,8 @@
 .legend-more:not([hidden]) {
   display: grid;
   gap: 4px;
-  grid-column: 1 / -1;
-  margin-top: 4px;
+  order: 1;
+  flex-basis: 100%;
   padding-top: 4px;
   border-top: 1px solid var(--ink-3);
 }
@@ -104,11 +108,13 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   margin: 0 4px;
-  border: 1.5px solid var(--on-tarmac-2);
+  border: 1.5px solid var(--paint);
   border-radius: var(--radius);
   overflow: hidden;
 }
 .legend .legend-camera {
+  /* With the border, 44px in all. */
+  min-height: calc(var(--target) - 3px);
   border-radius: 0;
 }
 .legend .legend-camera[aria-pressed="true"] {
@@ -120,8 +126,8 @@
   text-underline-offset: 0.2em;
 }
 .legend-note {
-  grid-column: 1 / -1;
-  padding: 4px var(--gap-2) 2px;
+  max-width: 34ch;
+  padding: 4px var(--gap-3) 6px;
   color: var(--on-tarmac-2);
   font-size: var(--step--1);
 }
@@ -143,10 +149,6 @@
   padding-inline: 6px;
   font-size: var(--step--1);
 }
-.legend:not([data-layout="list"]) .legend-expand {
-  grid-area: 1 / 2;
-  align-self: start;
-}
 .legend[data-layout="row"] .legend-follow {
   align-content: center;
   gap: 3px;
@@ -154,19 +156,18 @@
 
 /* List. */
 .legend[data-layout="list"] {
+  display: grid;
   width: 236px;
 }
 .legend-head {
   display: flex;
   justify-content: space-between;
-  grid-column: 1 / -1;
   padding: 6px var(--gap-2) 0 var(--gap-3);
   color: var(--on-tarmac-2);
   font-size: var(--step--1);
 }
 .legend[data-layout="list"] .legend-paths {
   display: block;
-  grid-column: 1 / -1;
 }
 .legend[data-layout="list"] .legend-path {
   display: grid;
@@ -175,10 +176,12 @@
 .legend[data-layout="list"] .legend-overlays {
   display: grid;
 }
-.legend[data-layout="list"] .legend-note {
-  grid-column: 1;
-  align-self: center;
-}
 .legend[data-layout="list"] .legend-expand {
-  padding-inline: var(--gap-2);
+  order: 2;
+  justify-self: start;
+}
+@media (max-width: 759px) {
+  .legend:not([data-layout="list"]) {
+    max-width: min(100%, 312px);
+  }
 }

@@ -11,6 +11,11 @@
   display: none;
 }
 
+.charts {
+  /* Drawn in fixed inks, so it keeps its own white paper in forced colors. */
+  forced-color-adjust: none;
+  background: var(--paper);
+}
 .charts-head {
   display: flex;
   align-items: flex-start;
@@ -23,6 +28,14 @@
   padding-top: 4px;
   font-weight: 700;
   font-size: var(--step-0);
+}
+/* Names the cross. Shown only when this run has one. */
+.charts-hint {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding-top: 5px;
 }
 /* Drawn small, but the area that takes the tap is 44px tall. */
 .charts-fit {
@@ -66,6 +79,23 @@
   gap: 5px;
   white-space: nowrap;
 }
+/* The place for "Outside" is kept, so the key holds still. */
+.charts-key li:is([data-state="inside"], [data-state="outside"]) {
+  margin-left: auto;
+}
+.charts-key li[data-state="inside"] {
+  visibility: hidden;
+}
+.charts-value:empty {
+  display: none;
+}
+.charts-key li[data-state="outside"] :is(.charts-name, .charts-short) {
+  color: var(--bad);
+  font-weight: 700;
+}
+.charts-key .charts-owner :is(.charts-name, .charts-short) {
+  color: var(--ink);
+}
 .charts-key .charts-owner {
   font-weight: 700;
 }
@@ -90,7 +120,17 @@
 }
 @container charts (max-width: 460px) {
   .charts-key {
-    column-gap: var(--gap-3);
+    column-gap: 10px;
+  }
+  .charts-key li {
+    gap: 4px;
+  }
+  .charts-key .charts-swatch:is([data-mark="line"], [data-mark="claim"]) {
+    width: 14px;
+  }
+  /* The red word says it alone. */
+  .charts-key .charts-swatch[data-mark="outside"] {
+    display: none;
   }
   .charts-title {
     font-size: var(--step--1);
@@ -149,9 +189,7 @@
   background: var(--c);
 }
 .charts-swatch[data-mark="cross"]::before,
-.charts-swatch[data-mark="cross"]::after,
-li[data-state="rejected"] .charts-swatch::before,
-li[data-state="rejected"] .charts-swatch::after {
+.charts-swatch[data-mark="cross"]::after {
   content: "";
   inset: 4px -1px auto;
   height: 2px;
@@ -160,17 +198,13 @@ li[data-state="rejected"] .charts-swatch::after {
   background: var(--c);
   transform: rotate(45deg);
 }
-.charts-swatch[data-mark="cross"]::after,
-li[data-state="rejected"] .charts-swatch::after {
+.charts-swatch[data-mark="cross"]::after {
   transform: rotate(-45deg);
 }
 .charts-swatch[data-mark="outside"]::before {
   content: "";
   inset: 3px 0;
   background: var(--bad);
-}
-li[data-state="inside"] .charts-swatch::before {
-  background: var(--line);
 }
 
 /* ------------------------------------------------------------------ drawing */
