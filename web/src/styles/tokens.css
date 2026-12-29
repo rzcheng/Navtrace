@@ -1,0 +1,93 @@
+/*
+ * Look: a painted test track in daylight. The stage is dark tarmac with white
+ * road paint; panels are plain white like the road signs beside it. The type
+ * is Overpass, drawn from the US highway sign alphabet.
+ * One fixed light palette, so color-scheme is always light.
+ */
+:root {
+  color-scheme: light;
+
+  --paper: #ffffff;
+  --paper-2: #f3f4f2;
+  --line: #d9dbd6;
+  --line-strong: #a9ada6;
+  --ink: #17181a;
+  --ink-2: #4d5156;
+  --ink-3: #6a6f75;
+
+  --tarmac: #34363a;
+  --tarmac-deep: #26282b;
+  --paint: #ffffff;
+  --on-tarmac-2: #c9ccd1;
+
+  /* Safety yellow: the single accent, for actions and the playhead. */
+  --signal: #ffc400;
+  --on-signal: #17181a;
+
+  /* Path identities on white, then on tarmac. Checked for color blindness. */
+  --dr: #c76a00;
+  --ekf: #2468d8;
+  --gated: #c0267e;
+  --dr-stage: #e08320;
+  --ekf-stage: #4b97f5;
+  --gated-stage: #e0489a;
+
+  /* States, always shown with a word or shape as well. */
+  --bad: #c4231c;
+  --bad-soft: #fbe9e7;
+  --good: #1a7a43;
+
+  --font: "Overpass Variable", "Overpass", "Highway Gothic", "Helvetica Neue", Arial, sans-serif;
+  --mono: "Overpass Mono Variable", "Overpass Mono", ui-monospace, Menlo, monospace;
+
+  --step--1: 0.8125rem;
+  --step-0: 0.9375rem;
+  --step-1: 1.0625rem;
+  --step-2: 1.375rem;
+  --step-3: 1.875rem;
+  --step-4: clamp(2.1rem, 4vw, 3rem);
+
+  --gap-1: 4px;
+  --gap-2: 8px;
+  --gap-3: 12px;
+  --gap-4: 16px;
+  --gap-5: 24px;
+  --gap-6: 40px;
+  --radius: 6px;
+  --target: 44px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 var(--step-0) / 1.5 var(--font);
+  font-variant-numeric: tabular-nums;
+  overflow-x: clip;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ekf);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

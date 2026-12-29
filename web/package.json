@@ -1,0 +1,36 @@
+{
+  "name": "navtrace-lab",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Interactive 3D lab that runs the NavTrace C++ estimator in the browser",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "engine": "bash engine/build.sh",
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "build:single": "tsc --noEmit && vite build --mode single",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "verify": "node scripts/verify-native.ts",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource-variable/overpass": "6.0.1",
+    "@fontsource-variable/overpass-mono": "6.0.1",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.20.8",
+    "@types/three": "0.188.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vite-plugin-singlefile": "2.3.4",
+    "vitest": "5.1.2"
+  }
+}

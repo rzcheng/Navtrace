@@ -1,0 +1,8 @@
+/node_modules/
+/dist/
+/dist-single/
+/.deps/
+/src/engine/generated/
+/tests/golden/
+/test-results/
+/playwright-report/
