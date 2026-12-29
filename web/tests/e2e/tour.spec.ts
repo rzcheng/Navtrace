@@ -39,6 +39,15 @@ async function checkFigures(lab: LabPage, track: typeof MAIN_TRACK, index: numbe
   return compared;
 }
 
+/** The whole card shows without scrolling, with its tags and the run it repeats. */
+async function checkCard(lab: LabPage): Promise<void> {
+  const hidden = await card(lab).evaluate((node) => node.scrollHeight - node.clientHeight);
+  expect(hidden, "pixels of the card out of view").toBeLessThanOrEqual(0);
+  const { seed } = await lab.spec();
+  await expect(card(lab)).toContainText(`Reproduction of studied seed ${seed}.`);
+  await expect(card(lab).locator(".tag-live:visible").first()).toBeVisible();
+}
+
 test("the tour walks to the end, its rerun matches the reports, and leaving restores the lab", async ({ lab, page }) => {
   const own = await enterFromLab(lab);
   const nav = page.getByRole("navigation", { name: "Tour steps" });
@@ -53,6 +62,7 @@ test("the tour walks to the end, its rerun matches the reports, and leaving rest
     // With less motion a step opens at its last moment instead of playing.
     await expect.poll(() => lab.time()).toBe(step.toS);
     compared += await checkFigures(lab, MAIN_TRACK, i);
+    await checkCard(lab);
     if (i < MAIN_TRACK.steps.length - 1) await next.click();
   }
   await expect(next).toBeHidden();
@@ -66,9 +76,10 @@ test("the tour walks to the end, its rerun matches the reports, and leaving rest
     await expect(card(lab).getByRole("heading", { level: 2 })).toHaveText(step.heading);
     await expect.poll(() => lab.time()).toBe(step.toS);
     expect(await checkFigures(lab, SIDE_TRACK, i)).toBeGreaterThan(0);
+    await checkCard(lab);
     if (i < SIDE_TRACK.steps.length - 1) await next.click();
   }
-  await tour.getByRole("button", { name: "Back to the main tour" }).click();
+  await tour.getByRole("button", { name: "Main tour", exact: true }).click();
   await expect.poll(async () => (await lab.spec()).seed).toBe(MAIN_TRACK.seed);
   await expect(card(lab).getByRole("heading", { level: 2 })).toHaveText(MAIN_TRACK.steps.at(-1)!.heading);
 
@@ -79,6 +90,22 @@ test("the tour walks to the end, its rerun matches the reports, and leaving rest
   expect(await lab.time()).toBe(own.timeS);
   expect(await look(lab)).toEqual(own.look);
   expect(await lab.digest()).toBe(own.digest);
+});
+
+test("on a phone the track, the words and the numbers show together", async ({ lab, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await lab.open("tour");
+  const next = page.getByRole("navigation", { name: "Tour steps" }).getByRole("button", { name: "Next", exact: true });
+  for (const [i, step] of MAIN_TRACK.steps.entries()) {
+    await expect(card(lab).getByRole("heading", { level: 2 })).toHaveText(step.heading);
+    await expect(page.locator(".tour-stage canvas").first()).toBeInViewport({ ratio: 0.9 });
+    if (step.figures.length > 0) {
+      const last = (await card(lab).locator(".tour-table tbody tr").last().boundingBox())!;
+      const buttons = (await next.boundingBox())!;
+      expect(last.y + last.height, step.id).toBeLessThanOrEqual(buttons.y);
+    }
+    if (i < MAIN_TRACK.steps.length - 1) await next.click();
+  }
 });
 
 test("arrow keys move between steps and the list jumps to any of them", async ({ lab, page }) => {
@@ -117,7 +144,7 @@ test("a tour moment can be opened in the lab", async ({ lab, page }) => {
   await page.getByRole("navigation", { name: "Tour steps" }).getByRole("button", { name: "Next", exact: true }).click();
   const { toS } = MAIN_TRACK.steps[1]!;
   await expect.poll(() => lab.time()).toBe(toS);
-  await card(lab).getByRole("button", { name: "Open this moment in the Lab" }).click();
+  await card(lab).getByRole("button", { name: "Open in Lab" }).click();
   await expect(lab.controls).toBeVisible();
   const { spec, timeS, view } = await lab.state();
   expect([spec.seed, timeS, view]).toEqual([MAIN_TRACK.seed, toS, "lab"]);

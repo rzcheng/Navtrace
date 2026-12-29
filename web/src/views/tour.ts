@@ -55,8 +55,8 @@ type Mark = "used" | "rejected" | "lost" | "shifted";
 const MARKS: Record<Mark, { name: string; short: string }> = {
   used: { name: "Fix used", short: "Used" },
   rejected: { name: "Fix rejected", short: "Rejected" },
-  lost: { name: "Fix lost in the outage", short: "Lost" },
-  shifted: { name: "Shifted fix, arrow points to where it should be", short: "Shifted, arrow to true spot" },
+  lost: { name: "Fix lost", short: "Lost" },
+  shifted: { name: "Shifted fix, arrow to truth", short: "Shifted, arrow to truth" },
 };
 
 /** Kinds of GPS marks that a step adds to the track. A step that stands still at the end shows them all. */
@@ -128,28 +128,34 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
     onclick: () => showList(!story.hidden),
   });
   const list = el("div", { class: "tour-list", id: "tour-steps", hidden: true });
+  /** Takes the place of the step's heading while the list is open. */
+  const title = el("h1", { class: "tour-heading visually-hidden" }, "Why the gate rejects good GPS");
   const heading = el("h2", { class: "tour-heading", tabindex: "-1" });
   const text = el("p", { class: "tour-text" });
-  const facts = el("p", { class: "tour-facts" });
   const figures = el("div", { class: "tour-figures" });
-  /** The published figures' reports, right under them and above the live chart. */
-  const source = el("p", { class: "tour-source" });
   const chartBox = el("div");
   const chartArea = el("div", { class: "tour-chart" }, el("p", { class: "tour-chart-tag" }, live()), chartBox);
-  const note = el("p", { class: "tour-note" });
   const seeds = seedTable();
-  const openLab = el("button", { class: "btn", type: "button", onclick: openInLab }, "Open this moment in the Lab");
-  const story = el("div", { class: "tour-story" }, heading, text, figures, source, chartArea, seeds, note, facts, openLab);
-  const provenance = el("p", { class: "tour-provenance" });
+  /** The run shown here and the reports behind every published number of the step. */
+  const source = el("p", { class: "tour-source" });
+  const openLab = el("button", { class: "btn", type: "button", onclick: openInLab }, "Open in Lab");
+  const story = el(
+    "div",
+    { class: "tour-story" },
+    text,
+    figures,
+    chartArea,
+    seeds,
+    el("div", { class: "tour-foot" }, source, openLab),
+  );
   /** Out of view only while the card is scrolled to its end. */
   const cardEnd = el("div", { class: "tour-card-end", "aria-hidden": "true" });
   const card = el(
     "section",
     { class: "tour-card", "aria-label": "Guided tour" },
-    el("div", { class: "tour-head" }, el("h1", { class: "tour-title" }, "Why the gate rejects good GPS"), place),
+    el("div", { class: "tour-head" }, title, heading, place),
     list,
     story,
-    provenance,
     cardEnd,
   );
 
@@ -169,25 +175,21 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
   let readers: ((state: AppState) => void)[] = [];
 
   function showStep(options: { announce: boolean }): void {
-    const { heading: title, text: prose, facts: sources, paths, figures: items, chart: wanted, note: remark } = step();
+    const { heading: name, text: prose, paths, figures: items, chart: wanted } = step();
     const last = index === track.steps.length - 1;
     showList(false);
     place.textContent =
       track.id === "main" ? `Step ${index + 1} of ${track.steps.length}` : `Side trip ${index + 1} of ${track.steps.length}`;
-    heading.textContent = title;
+    heading.textContent = name;
     text.textContent = keepUnits(prose);
-    const docs = [...new Set(sources.map((s) => s.doc))];
-    facts.replaceChildren(study(), " Facts in the text: ", ...docs.flatMap((doc, i) => [i > 0 ? ", " : "", docLink(doc)]));
-    facts.hidden = docs.length === 0;
 
     readers = [];
-    figures.hidden = source.hidden = items.length === 0;
+    figures.hidden = items.length === 0;
     figures.replaceChildren();
     if (items.length > 0) showFigures(items);
     // The last step has the published results of all three runs instead.
     seeds.hidden = items.length > 0;
-    note.hidden = !remark;
-    note.textContent = remark ?? "";
+    showSource();
 
     showKey();
     // The same chart stays in place from step to step, so it does not flicker.
@@ -200,7 +202,7 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
     chartArea.hidden = !wanted;
 
     back.disabled = index === 0;
-    next.textContent = !last ? "Next" : track.id === "main" ? "Side trip: seed 70001" : "Back to the main tour";
+    next.textContent = !last ? "Next" : track.id === "main" ? "Side trip: seed 70001" : "Main tour";
     replay.hidden = step().fromS === step().toS;
 
     store.set({
@@ -219,10 +221,21 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
     card.scrollTop = 0;
     // On phones the card scrolls with the page, under the stage.
     if (options.announce && root.getBoundingClientRect().top < 0) root.scrollIntoView();
-    if (options.announce) announcer.textContent = `${place.textContent}. ${title}. ${prose}`;
+    if (options.announce) announcer.textContent = `${place.textContent}. ${name}. ${prose}`;
     startWhenReady = true;
     startStep();
     readFigures();
+  }
+
+  function showSource(): void {
+    const { facts, figures: items } = step();
+    const docs = [...new Set([...items.flatMap((item) => item.published ?? []), ...facts].map((c) => c.doc))];
+    source.replaceChildren(
+      // With no figures to carry the tag, it goes with the run itself.
+      items.length === 0 ? live() : "",
+      ` Reproduction of studied seed ${track.seed}. `,
+      ...docs.flatMap((doc, i) => [i > 0 ? ", " : "Source: ", docLink(doc)]),
+    );
   }
 
   /** Names the lines on the track, and the marks that this step adds to it. */
@@ -300,6 +313,8 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
   function showList(open: boolean): void {
     list.hidden = !open;
     story.hidden = open;
+    heading.hidden = open;
+    title.classList.toggle("visually-hidden", !open);
     place.setAttribute("aria-expanded", String(open));
     if (!open) return;
     list.replaceChildren(listOf(MAIN_TRACK), el("p", { class: "tour-list-side" }, "Side trip: seed 70001"), listOf(SIDE_TRACK));
@@ -331,7 +346,6 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
   /** Live value and published value side by side, the first one large. */
   function showFigures(items: readonly Figure[]): void {
     const anyPublished = items.some((item) => item.published);
-    const docs = [...new Set(items.flatMap((item) => item.published?.doc ?? []))];
     // Values that follow the playhead share one time, shown under the tags.
     const follows = items.some((item) => item.follows);
     const now = el("span", { class: "tour-when" });
@@ -363,9 +377,6 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
       el("tbody", {}, ...rows),
     );
     figures.append(table);
-    const links = docs.flatMap((doc, i) => [i > 0 ? ", " : "", docLink(doc)]);
-    if (anyPublished) source.replaceChildren(`Seed ${track.seed}. Published values from `, ...links, ".");
-    else source.textContent = `Seed ${track.seed}. The reports give no matching values for this run.`;
   }
 
   function figureRow(item: Figure, lead: boolean, anyPublished: boolean): HTMLElement {
@@ -389,7 +400,7 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
     return el(
       "tr",
       { "data-lead": lead },
-      el("th", { scope: "row" }, keepUnits(item.label), item.unit && el("span", { class: "tour-unit" }, ` (${item.unit})`), isNis && " ", isNis && verdict(item.atS)),
+      el("th", { scope: "row" }, keepUnits(item.label), item.unit && " ", item.unit && el("span", { class: "tour-unit" }, `(${item.unit})`), isNis && " ", isNis && verdict(item.atS)),
       el("td", {}, value),
       anyPublished &&
         el(
@@ -445,7 +456,7 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
       const { toS } = step();
       const ends = state.playing && previous.timeS < toS && state.timeS >= toS && toS < 60;
       // Away from the step's part of the recording the robot is elsewhere, so
-      // the camera shows the whole track until the playhead comes back.
+      // the camera follows the action until the playhead comes back.
       if (!ends && inStep(state.timeS) !== inStep(previous.timeS)) {
         queueMicrotask(() => {
           if (destroyed) return;
@@ -496,12 +507,6 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
         showKey();
         replay.disabled = !ready;
         openLab.disabled = !ready;
-        provenance.replaceChildren(
-          live(),
-          ready
-            ? ` The C++ filter just replayed seed ${track.seed} of the M2 study here. That reproduces a published run; it is not new evidence.`
-            : " Waiting for the C++ filter to replay this recording.",
-        );
       },
     ),
     store.watch(
@@ -574,13 +579,13 @@ function seedTable(): HTMLElement {
   const columns: [string, (row: (typeof M2_FAILURE)[number]) => Pick<Cited, "text">][] = [
     ["Seed", (row) => row.seed],
     ["Shifted fixes accepted, of 25", (row) => row.offsetAccepted],
-    ["Final error, gated (m)", (row) => row.gatedFinal],
-    ["Final error, basic (m)", (row) => row.ekfFinal],
+    ["Final error (m), gated", (row) => row.gatedFinal],
+    ["Final error (m), basic", (row) => row.ekfFinal],
   ];
   return el(
     "div",
     {},
-    el("p", { class: "tour-source" }, study(), " All three runs of this case, from ", docLink("m2_results.md"), "."),
+    study(),
     el(
       "table",
       { class: "tour-seeds" },

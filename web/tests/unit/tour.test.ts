@@ -15,6 +15,7 @@ import {
   verdictAt,
 } from "../../src/data/tour.ts";
 import { loadEngine } from "../../src/engine/engine.ts";
+import { positionSettling } from "../../src/metrics/metrics.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
 const TRACKS = [MAIN_TRACK, SIDE_TRACK];
@@ -25,6 +26,36 @@ const cited = steps.flatMap(([id, , step]) => [
   ...step.facts.map((c): [string, Cited] => [`${id}: ${c.text}`, c]),
   ...step.figures.flatMap((f): [string, Cited][] => (f.published ? [[`${id}: ${f.label}`, f.published]] : [])),
 ]);
+
+/** Eigenvalues of a symmetric 2x2 matrix, smaller first. */
+function eigenvalues(a: number, b: number, c: number): number[] {
+  const mean = (a + c) / 2;
+  const half = Math.hypot((a - c) / 2, b);
+  return [mean - half, mean + half];
+}
+/** The spread the gate expects of the fix at timeS along each axis of S, narrow one first. */
+function spreadAt(result: RunResult, timeS: number): number[] {
+  const { gps } = result.methods.gated.run;
+  const i = gps.tUs.indexOf(timeS * 1e6);
+  return eigenvalues(gps.s00[i]!, gps.s01[i]!, gps.s11[i]!);
+}
+/** Published numbers behind the words of a step that are not shown as figures. */
+const BEHIND: [string, number, Cited["doc"], string, string[], (result: RunResult) => number[]][] = [
+  ["so unsure at 40 s", 70002, "m3_results.md", "| 40 s, first offset fix | 1.20151, 969.36754 |", ["1.20151", "969.36754"], (r) => spreadAt(r, 40)],
+  ["so sure at 45 s", 70002, "m3_results.md", "| 45 s, first clean fix | 0.372240, 0.379092 |", ["0.372240", "0.379092"], (r) => spreadAt(r, 45)],
+  ["long but thin", 70001, "m2_results.md", "anisotropic, with eigenvalues about (1.081, 1502.964) m\u00b2.", ["1.081", "1502.964"], (r) => spreadAt(r, 45)],
+  [
+    "each one shrinks the ellipse",
+    70002,
+    "m3_results.md",
+    "P eigenvalues are 0.01205/0.01830 m\u00b2, and position NEES is 3380.63.",
+    ["0.01205", "0.01830"],
+    ({ methods }) => {
+      const p = (row: number, col: number) => methods.gated.run.cov![4480 * 36 + row * 6 + col]!;
+      return eigenvalues(p(0, 0), p(0, 1), p(1, 1));
+    },
+  ],
+];
 
 describe("tour quotes", () => {
   it.each(cited)("%s is quoted exactly", (_name, c) => {
@@ -40,6 +71,10 @@ describe("tour quotes", () => {
     // A correlation of -1 is its definition, not a result.
     if (step.id === "drift") sources.push(-1);
     for (const number of prose.match(/-?\d+(\.\d+)?/g) ?? []) expect(sources).toContain(Number(number));
+  });
+
+  it.each(steps)("%s is told in a few words", (_id, _track, step) => {
+    expect(step.text.split(/\s+/).length).toBeLessThanOrEqual(30);
   });
 
   it("writes printed numbers with a leading zero and a real minus sign", () => {
@@ -92,6 +127,22 @@ describe("tour values from the compiled filter", () => {
     if (typeof value === "number") expect(Number.isFinite(value)).toBe(true);
   });
 
+  it.each(BEHIND)("%s, seed %i, as published", (_name, seed, doc, quote, printed, values) => {
+    expect(read(`docs/${doc}`)).toContain(quote);
+    for (const text of printed) expect(quote).toContain(text);
+    expect(values(results.get(seed)!).map((value, i) => liveText(value, digitsOf(printed[i]!)))).toEqual(printed);
+  });
+
+  it("neither EKF stayed within 1 m for 2 s after 45 s", () => {
+    const window = { referenceUs: 45_000_000, observationEndUs: 60_000_000 };
+    for (const { methods } of results.values()) {
+      for (const id of ["ekf", "gated"] as const) {
+        const { status } = positionSettling(methods[id].series.positionErrorM, window, 1, 2_000_000);
+        expect(["recovered", "within_limit_at_return"]).not.toContain(status);
+      }
+    }
+  });
+
   it("matches the story told in words", () => {
     const main = results.get(70002)!;
     const side = results.get(70001)!;
@@ -101,7 +152,10 @@ describe("tour values from the compiled filter", () => {
     expect(verdictAt(side, 45)).toBe("rejected");
     // No fix arrives during the outage.
     expect(verdictAt(main, 39.8)).toBeNull();
-    // "Improved the heading and bias estimates": the first shifted fix, seed 70002.
+    // Good GPS stays out in the side trip too: all 76 fixes.
+    const rejected = MAIN_TRACK.steps.flatMap((step) => step.figures).find((f) => f.label === "Good fixes rejected")!;
+    expect(rejected.read(side, 60)).toBe(76);
+    // The report says the first shifted fix improved heading and bias, seed 70002.
     const { gps } = main.methods.gated.run;
     const first = gps.tUs.indexOf(40e6);
     const { yaw } = main.recording.truth;
@@ -109,7 +163,7 @@ describe("tour values from the compiled filter", () => {
     const off = (states: Float64Array, column: number, truth: number) => Math.abs(states[first * 6 + column]! - truth);
     expect(off(gps.post, 2, yaw[4000]!)).toBeLessThan(off(gps.pre, 2, yaw[4000]!));
     expect(off(gps.post, 5, bias)).toBeLessThan(off(gps.pre, 5, bias));
-    // "Slowly further from it".
+    // It does not recover: it ends further off than it was at 45 s.
     const error = main.methods.gated.series.positionErrorM;
     expect(error[6000]!).toBeGreaterThan(error[4500]!);
     // The two parts of NIS add up to the whole.
