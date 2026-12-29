@@ -1,5 +1,6 @@
 import "../styles/evidence.css";
 import type { App, Mounted } from "../core/app.ts";
+import { NOTICES } from "../core/config.ts";
 import type { ViewId } from "../core/contract.ts";
 import {
   FOLLOW_UP,
@@ -680,7 +681,7 @@ function checkSection(): Section {
           el(
             "p",
             {},
-            "A pass means the browser reproduces the native program on those recordings. It says nothing about whether the filter is accurate. No pass count is printed here, because a typed count can go stale. Run it and read what it says.",
+            "A pass means the browser reproduces the native program on those recordings. It says nothing about whether the filter is accurate. The last digits can differ, because the native build adds numbers in pairs and uses another math library. The script measures those differences, prints them and holds them to a limit. No pass count is printed here, because a typed count can go stale. Run it and read what it says.",
           ),
         ),
         el(
@@ -692,9 +693,9 @@ function checkSection(): Section {
             {},
             "First build the native program and set up Python as described in the ",
             el("a", { href: "https://github.com/rzcheng/Navtrace#setup-and-run", target: "_blank", rel: "noopener" }, "project README"),
-            ". Then, from the repository root:",
+            ". Then, from the repository root (the engine step compiles the C++ filter to WebAssembly):",
           ),
-          el("pre", { class: "evidence-code", tabindex: "0", "aria-label": "Commands" }, "cd web\nnpm ci\nnpm test\nnpm run verify"),
+          el("pre", { class: "evidence-code", tabindex: "0", "aria-label": "Commands" }, "cd web\nnpm ci\nnpm run engine\nnpm test\nnpm run verify"),
           el("h3", {}, "Live runs are demos"),
           el(
             "p",
@@ -704,6 +705,12 @@ function checkSection(): Section {
             " tag was computed a moment ago in your browser. It is there to explain, not to add evidence. Replaying seeds 70001 to 70003 reproduces a study that has already been read. It is not new validation.",
           ),
         ),
+      ),
+      el(
+        "details",
+        { class: "evidence-details" },
+        el("summary", {}, "Licenses of the software in this page"),
+        el("pre", { class: "evidence-notices", tabindex: "0", "aria-label": "License notices" }, NOTICES),
       ),
     ],
   };
