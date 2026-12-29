@@ -23,10 +23,11 @@ const PHONE = "(max-width: 719px)";
 /** At most about 15 updates a second, which is as fast as digits can be read. */
 const UPDATE_MS = 66;
 const NOISE_KEYS = ["gpsNoiseStdM", "wheelNoiseStdMps", "gyroNoiseStdRadps", "gyroBiasRadps"] as const;
-const PAIRS: readonly (readonly [MethodId, MethodId])[] = [
-  ["ekf", "gated"],
-  ["dr", "ekf"],
-  ["dr", "gated"],
+/** Short names, because each pane carries its full name right below. */
+const PAIRS: readonly { ids: readonly [MethodId, MethodId]; name: string }[] = [
+  { ids: ["ekf", "gated"], name: "Basic and gated" },
+  { ids: ["dr", "ekf"], name: "DR and basic" },
+  { ids: ["dr", "gated"], name: "DR and gated" },
 ];
 const CAMERAS: readonly { mode: CameraMode; name: string; hint: string }[] = [
   { mode: "orbit", name: "Orbit", hint: "Look around freely" },
@@ -127,6 +128,36 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
 
   const sentence = el("p", { class: "compare-sentence", role: "status" });
   const note = el("p", { class: "compare-note small", hidden: true });
+
+  // --------------------------------------------------- panes and camera
+
+  const pairSelect = el(
+    "select",
+    { id: "compare-pair", onchange: () => buildStage() },
+    ...PAIRS.map(({ name }, i) => el("option", { value: i }, name)),
+  );
+  const pairField = el(
+    "div",
+    { class: "compare-pair field" },
+    el("label", { for: "compare-pair" }, "Panes"),
+    pairSelect,
+  );
+  const cameras = CAMERAS.map(({ mode, name, hint }) => {
+    const button = el(
+      "button",
+      { class: "btn", type: "button", title: hint, onclick: () => store.set({ camera: mode, focus: null }) },
+      name,
+    );
+    stops.push(store.watch((s) => s.camera === mode, (on) => button.setAttribute("aria-pressed", String(on))));
+    return button;
+  });
+  const cameraField = el(
+    "div",
+    { class: "compare-camera", role: "group", "aria-labelledby": "compare-camera-title" },
+    el("span", { class: "compare-camera-title", id: "compare-camera-title" }, "Camera"),
+    el("div", { class: "compare-segments" }, ...cameras),
+  );
+
   const top = el(
     "header",
     { class: "compare-top" },
@@ -144,10 +175,11 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
       newSeed,
       seedField.error,
     ),
-    el("div", { class: "compare-scenarios", role: "group", "aria-label": "Scenario" }, ...scenarioButtons),
+    el("div", { class: "compare-scenarios compare-segments", role: "group", "aria-label": "Scenario" }, ...scenarioButtons),
     el("div", { class: "compare-scenario-select field" }, el("label", { for: "compare-scenario" }, "Scenario"), scenarioSelect),
-    el("div", { class: "compare-said" }, live(), sentence),
-    note,
+    el("div", { class: "compare-said" }, live(), sentence, note),
+    pairField,
+    cameraField,
   );
 
   // ---------------------------------------------------------- pane headers
@@ -173,36 +205,13 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
     return { id, node, verdict, error, ellipse, gps };
   });
 
-  const pairSelect = el(
-    "select",
-    { id: "compare-pair", onchange: () => buildStage() },
-    ...PAIRS.map(([a, b], i) => el("option", { value: i }, `${IDENTITY[a].name} and ${IDENTITY[b].name}`)),
-  );
-  const pairField = el(
-    "div",
-    { class: "compare-pair field" },
-    el("label", { for: "compare-pair" }, "Panes"),
-    pairSelect,
-  );
-
-  const cameras = CAMERAS.map(({ mode, name, hint }) => {
-    const button = el(
-      "button",
-      { type: "button", title: hint, onclick: () => store.set({ camera: mode, focus: null }) },
-      name,
-    );
-    stops.push(store.watch((s) => s.camera === mode, (on) => button.setAttribute("aria-pressed", String(on))));
-    return button;
-  });
-  const cameraGroup = el("div", { class: "compare-cameras", role: "group", "aria-label": "Shared camera" }, ...cameras);
-
-  const stageRoot = el("div", { class: "compare-stage" }, ...heads.map((head) => head.node), cameraGroup);
+  const stageRoot = el("div", { class: "compare-stage" }, ...heads.map((head) => head.node));
   let stage: Mounted | null = null;
   let panes: readonly MethodId[] = METHODS;
 
   function buildStage(): void {
     stage?.destroy();
-    panes = phone.matches ? PAIRS[Number(pairSelect.value)]! : METHODS;
+    panes = phone.matches ? PAIRS[Number(pairSelect.value)]!.ids : METHODS;
     for (const head of heads) head.node.hidden = !panes.includes(head.id);
     placeHeads();
     // The headers name the panes, so the stage's own labels stay empty.
@@ -258,6 +267,7 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
   );
   const settlingNote = el("p", { class: "muted small" });
   const publishedBox = el("div", { class: "compare-published" });
+  const rerunText = el("p", { id: "compare-reruns-title" });
   const seedButtons = M2_SEEDS.map((seed) =>
     el("button", { class: "btn num", type: "button", onclick: () => rerunStudySeed(seed) }, String(seed)),
   );
@@ -286,7 +296,7 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
       el(
         "div",
         { class: "compare-reruns", role: "group", "aria-labelledby": "compare-reruns-title" },
-        el("p", { id: "compare-reruns-title" }, "Rerun a study seed. It reproduces a published recording and adds no new evidence."),
+        rerunText,
         ...seedButtons,
       ),
     ),
@@ -338,7 +348,7 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
     const published = M2_RMSE.find((r) => r.id === preset?.id);
     if (!published) {
       publishedBox.replaceChildren(
-        el("p", {}, "These faults are your own, so there is no published result to show. Pick one of the five scenarios above."),
+        el("p", {}, "These faults are your own, so there is no published result to show."),
       );
       return;
     }
@@ -403,14 +413,8 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
       "div",
       { class: "compare-page" },
       top,
-      pairField,
       stageRoot,
       timeline,
-      el(
-        "p",
-        { class: "compare-caption muted small" },
-        "EKF stands for extended Kalman filter. Its 95% ellipse is the area where the filter itself expects the true position to be 95% of the time. The two sizes are half the ellipse's length and half its width. The gated EKF is the same filter with one extra step: it rejects a GPS fix that lands too far from its prediction.",
-      ),
       el(
         "section",
         { class: "compare-charts", "aria-labelledby": "compare-charts-title" },
@@ -418,14 +422,24 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
         errorChart,
         nisChart,
       ),
+      el(
+        "p",
+        { class: "compare-caption muted small" },
+        "EKF stands for extended Kalman filter. Its 95% ellipse is the area where the filter itself expects the true position to be 95% of the time. The two sizes are half the ellipse's length and half its width. The gated EKF is the same filter with one extra step: it rejects a GPS fix that lands too far from its prediction.",
+      ),
       results,
     ),
   );
   root.append(page);
 
   buildStage();
-  const sizes = new ResizeObserver(placeHeads);
+  const sizes = new ResizeObserver(() => {
+    placeHeads();
+    // Keyboard focus stops clear of the docked timeline, which grows with its lanes.
+    page.style.setProperty("--compare-dock", `${timeline.offsetHeight}px`);
+  });
   sizes.observe(stageRoot);
+  sizes.observe(timeline);
   phone.addEventListener("change", buildStage);
   parts.push(mountTimeline(timeline, app));
   parts.push(mountChart(errorChart, app, { chart: "error", methods: METHODS, height: 190 }));
@@ -472,10 +486,15 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
         scenarioButtons.forEach((button, i) => button.setAttribute("aria-pressed", String(PRESETS[i] === preset)));
         custom.hidden = preset !== null;
         scenarioSelect.value = preset?.id ?? "";
-        const standard = hasStandardNoise(spec);
-        seedButtons.forEach((button, i) =>
-          button.setAttribute("aria-pressed", String(standard && M2_SEEDS[i] === spec.seed)),
-        );
+        // The study only ran its own five scenarios.
+        rerunText.textContent = preset
+          ? "Rerun a study seed. It reproduces a published recording and adds no new evidence."
+          : "The M2 study never ran these faults. Pick one of the five scenarios above to rerun a study seed.";
+        const published = isM2Recording(spec, DEFAULT_SPEC, PRESETS, M2_SEEDS);
+        seedButtons.forEach((button, i) => {
+          button.disabled = preset === null;
+          button.setAttribute("aria-pressed", String(published && M2_SEEDS[i] === spec.seed));
+        });
       },
     ),
     store.watch((s) => s.spec.seed, (seed) => seedField.write(seed)),
@@ -520,7 +539,7 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
         ),
       );
     } else if (isM2Recording(spec, DEFAULT_SPEC, PRESETS, M2_SEEDS)) {
-      parts.push("This regenerates a recording from the published M2 study. It is a reproduction, not new evidence.");
+      parts.push("Same recording as in the published M2 study. It is a reproduction, not new evidence.");
     }
     note.hidden = parts.length === 0;
     note.replaceChildren(...parts);

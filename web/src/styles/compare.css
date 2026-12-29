@@ -22,7 +22,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--gap-3) var(--gap-5);
-  padding: var(--gap-4) var(--gap-5);
+  padding: var(--gap-3) var(--gap-5);
 }
 .compare-title {
   display: flex;
@@ -55,25 +55,27 @@
   grid-column: 1 / -1;
 }
 .compare-scenarios {
-  display: flex;
   grid-column: 1 / -1;
 }
-.compare-scenarios .btn {
+.compare-segments {
+  display: flex;
+}
+.compare-segments .btn {
   flex: 1 1 auto;
   padding: 2px var(--gap-3) 0;
   border-radius: 0;
   line-height: 1.15;
 }
-.compare-scenarios .btn + .btn {
+.compare-segments .btn + .btn {
   margin-left: -1.5px;
 }
-.compare-scenarios .btn:first-child {
+.compare-segments .btn:first-child {
   border-radius: var(--radius) 0 0 var(--radius);
 }
-.compare-scenarios .btn:last-child {
+.compare-segments .btn:last-child {
   border-radius: 0 var(--radius) var(--radius) 0;
 }
-.compare-scenarios .btn:focus-visible {
+.compare-segments .btn:focus-visible {
   z-index: 1;
 }
 .compare-scenario-select,
@@ -82,9 +84,18 @@
 }
 .compare-said {
   display: flex;
-  grid-column: 1 / -1;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 2px var(--gap-3);
+}
+.compare-camera {
+  display: flex;
+  align-items: center;
+  justify-self: end;
   gap: var(--gap-3);
+}
+.compare-camera-title {
+  font-weight: 700;
 }
 .compare-said .tag-live {
   flex: none;
@@ -96,8 +107,8 @@
   line-height: 1.3;
 }
 .compare-note {
-  grid-column: 1 / -1;
   max-width: none;
+  color: var(--ink-2);
 }
 .compare-link {
   min-height: 24px;
@@ -114,14 +125,14 @@
 /* -------------------------------------------------------------------- stage */
 .compare-stage {
   /* Height of the sign over each pane; the stage frames the track below it. */
-  --stage-inset-top: 96px;
+  --stage-inset-top: 88px;
   flex: none;
-  height: clamp(340px, 46dvh, 560px);
+  height: clamp(296px, 40dvh, 560px);
 }
 .compare-head {
   position: absolute;
   z-index: 1;
-  height: 96px;
+  height: 88px;
   padding: 10px var(--gap-5) 0;
   border-top: 1px solid var(--line);
   background: var(--paper);
@@ -184,38 +195,6 @@
   font-weight: 800;
 }
 
-.compare-cameras {
-  position: absolute;
-  z-index: 1;
-  right: var(--gap-3);
-  bottom: var(--gap-3);
-  display: flex;
-  border-radius: var(--radius);
-  background: var(--tarmac-deep);
-  overflow: hidden;
-}
-.compare-cameras button {
-  min-width: 56px;
-  min-height: var(--target);
-  padding: 3px var(--gap-3) 0;
-  border: 0;
-  background: none;
-  color: var(--paint);
-  font: 600 var(--step-0) / 1 var(--font);
-  cursor: pointer;
-}
-.compare-cameras button:hover {
-  background: var(--tarmac);
-}
-.compare-cameras button[aria-pressed="true"] {
-  background: var(--paint);
-  color: var(--ink);
-}
-.compare-cameras button:focus-visible {
-  outline-color: var(--signal);
-  outline-offset: -3px;
-}
-
 /* --------------------------------------------------------- timeline, charts */
 .compare-timeline {
   border-block: 1px solid var(--line);
@@ -226,12 +205,18 @@
 }
 .compare-caption {
   max-width: 110ch;
-  padding: var(--gap-3) var(--gap-5) 0;
+  padding: 0 var(--gap-5) var(--gap-4);
 }
 .compare-charts {
   display: grid;
-  gap: var(--gap-5);
-  padding: var(--gap-5);
+  gap: var(--gap-3);
+  padding: var(--gap-3) var(--gap-5) var(--gap-5);
+}
+.compare .compare-charts h2 {
+  font-size: var(--step-1);
+}
+.compare-chart + .compare-chart {
+  margin-top: var(--gap-3);
 }
 .compare-bracket {
   white-space: nowrap;
@@ -380,6 +365,7 @@
   .compare {
     height: 100%;
     overflow: hidden auto;
+    scroll-padding-bottom: calc(var(--compare-dock, 0px) + var(--gap-3));
   }
   .compare-timeline {
     position: sticky;
@@ -391,6 +377,9 @@
 }
 /* On a short window a docked timeline would leave too little to look at. */
 @media (min-width: 960px) and (max-height: 619px) {
+  .compare {
+    scroll-padding-bottom: 0;
+  }
   .compare-timeline {
     position: static;
     order: 0;
@@ -437,8 +426,12 @@
     flex-basis: 100%;
   }
   .compare-top {
-    grid-template-columns: minmax(0, 1fr);
+    column-gap: var(--gap-3);
     padding: var(--gap-4);
+  }
+  .compare-title,
+  .compare-scenario-select {
+    grid-column: 1 / -1;
   }
   .compare-scenarios {
     display: none;
@@ -452,23 +445,29 @@
   }
   .compare-seed {
     grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-column: 1 / -1;
     order: 1;
   }
   .compare-said {
-    flex-direction: column;
+    flex-flow: column;
     align-items: start;
     gap: var(--gap-2);
+    grid-column: 1 / -1;
     order: 2;
   }
-  .compare-note {
+  .compare-pair,
+  .compare-camera {
+    display: grid;
+    gap: var(--gap-1);
     order: 3;
   }
-  .compare-pair {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: var(--gap-3);
-    padding: 0 var(--gap-4) var(--gap-3);
+  .compare-pair select {
+    width: 100%;
+    padding-inline: 10px 4px;
+    font-size: var(--step-0);
+  }
+  .compare-camera .btn {
+    padding-inline: 10px;
   }
   .compare-stage {
     --stage-inset-top: 88px;
@@ -484,12 +483,8 @@
     gap: var(--gap-2);
     margin-top: 3px;
   }
-  .compare-cameras {
-    right: var(--gap-2);
-    bottom: var(--gap-2);
-  }
   .compare-timeline .timeline {
-    padding-inline: var(--gap-4);
+    padding-inline: var(--gap-3);
   }
   .compare-caption {
     padding-inline: var(--gap-4);
