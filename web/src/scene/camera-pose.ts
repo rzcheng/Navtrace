@@ -64,6 +64,27 @@ export function lensFor(width: number, height: number, insets: Insets): Lens {
   };
 }
 
+/**
+ * The same view with room kept clear at each edge, in CSS pixels. At most 40%
+ * of a side is given up, so a small pane still shows its subject.
+ */
+export function padLens(lens: Lens, room: Insets): Lens {
+  const perPx = (2 * TAN) / lens.height;
+  const pad = (tan: number, a: number, b: number) => {
+    const scale = Math.min(1, (0.4 * tan) / Math.max(1e-9, ((a + b) / 2) * perPx));
+    return { tan: tan - ((a + b) / 2) * perPx * scale, shift: ((a - b) / 2) * scale };
+  };
+  const across = pad(lens.tanX, room.left, room.right);
+  const down = pad(lens.tanY, room.top, room.bottom);
+  return {
+    height: lens.height,
+    tanX: across.tan,
+    tanY: down.tan,
+    shiftX: lens.shiftX + across.shift,
+    shiftY: lens.shiftY + down.shift,
+  };
+}
+
 const wrap = (angle: number) => angle - 2 * Math.PI * Math.floor((angle + Math.PI) / (2 * Math.PI));
 
 /** base + weight * offset, field by field. */
@@ -111,6 +132,15 @@ export function cameraPosition(pose: Pose): Vec {
   const d = Math.exp(pose.logDistance);
   return [pose.x - d * forward[0], pose.y - d * forward[1], pose.h - d * forward[2]];
 }
+
+/** How far in front of the camera a point is, in meters. */
+export function depthOf(pose: Pose, point: Vec): number {
+  const eye = cameraPosition(pose);
+  return dot([point[0] - eye[0], point[1] - eye[1], point[2] - eye[2]], axes(pose.azimuth, pose.polar).forward);
+}
+
+/** CSS pixels covered by one meter at this depth. */
+export const pxPerMeterAt = (depthM: number, lens: Lens) => lens.height / (2 * TAN * depthM);
 
 /**
  * The closest camera at this angle that keeps every point inside the free part
