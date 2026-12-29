@@ -85,8 +85,10 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
   const chartBox = el("div", { class: "tour-chart" });
   const source = el("p", { class: "tour-source" });
   const seeds = seedTable();
+  /** Marks the chart where the numbers just above it are published ones. */
+  const chartTag = el("p", { class: "tour-source" }, live(), " The run on the track, seed 70002.");
   const openLab = el("button", { class: "btn", type: "button", onclick: openInLab }, "Open this moment in the Lab");
-  const story = el("div", { class: "tour-story" }, heading, text, figures, seeds, chartBox, source, facts, openLab);
+  const story = el("div", { class: "tour-story" }, heading, text, figures, seeds, chartTag, chartBox, source, facts, openLab);
   const provenance = el("p", { class: "tour-provenance" });
   const card = el(
     "section",
@@ -128,7 +130,7 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
     figures.hidden = source.hidden = items.length === 0;
     figures.replaceChildren();
     if (items.length > 0) showFigures(items, note);
-    seeds.hidden = items.length > 0;
+    seeds.hidden = chartTag.hidden = items.length > 0;
 
     key.replaceChildren(
       ...PATHS.filter((id) => paths.includes(id)).map((id) =>
