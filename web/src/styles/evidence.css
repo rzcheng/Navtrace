@@ -187,22 +187,29 @@
 .evidence-mark {
   position: absolute;
   top: calc(50% - 2px); /* the type sits a little above its line box center */
-  width: 11px;
-  height: 11px;
-  margin: -5.5px 0 0 -5.5px;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
   background: var(--c);
-  box-shadow: 0 0 0 2px var(--evidence-surface, var(--paper));
 }
 .evidence-mark-ekf {
   border-radius: 50%;
 }
+/* Turned on its corner, so a smaller square looks the same size. */
 .evidence-mark-gated {
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
   transform: rotate(45deg);
 }
 
 /* Range chart */
 .evidence-range {
   display: grid;
+}
+.evidence-range-body {
+  position: relative;
+  isolation: isolate;
 }
 .evidence-row {
   display: grid;
@@ -214,6 +221,8 @@
   grid-template-columns: 124px minmax(0, 1fr) 62px 132px 76px;
 }
 .evidence-range-head,
+.evidence-reference,
+.evidence-reference-line,
 .evidence-ticks {
   margin-left: var(--evidence-label);
 }
@@ -257,7 +266,6 @@
   min-height: 26px;
 }
 .evidence-option[aria-selected="true"] {
-  --evidence-surface: var(--line);
   background: var(--line);
   box-shadow: -6px 0 var(--line), 6px 0 var(--line);
 }
@@ -272,15 +280,59 @@
   width: 1px;
   background: var(--line);
 }
+/* The bar and its ends stand taller than the mark, so a narrow range shows. */
 .evidence-span {
   position: absolute;
-  top: calc(50% - 3.5px);
-  height: 3px;
+  top: calc(50% - 3px);
+  height: 2px;
   background: var(--c);
 }
+.evidence-span::before,
+.evidence-span::after {
+  content: "";
+  position: absolute;
+  top: -6px;
+  width: 1.5px;
+  height: 14px;
+  background: var(--c);
+}
+.evidence-span::before {
+  left: -1.5px;
+}
+.evidence-span::after {
+  right: -1.5px;
+}
+.evidence-span,
+.evidence-mark {
+  z-index: 2;
+}
+
+/* One result that all groups share, as a dashed line behind the marks. */
+.evidence-reference-line {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 24px;
+  pointer-events: none;
+}
+.evidence-reference-line i {
+  position: absolute;
+  inset-block: 0;
+  border-left: 2px dashed var(--dr);
+  transform: translateX(-50%);
+}
+.evidence-reference-label {
+  position: absolute;
+  top: 0;
+  padding-right: 10px;
+  line-height: 24px;
+  text-align: right;
+  white-space: nowrap;
+}
 .evidence-ticks {
-  border-top: 0;
   color: var(--ink-2);
+}
+.evidence-ticks-top .evidence-plot span {
+  background: var(--paper);
 }
 .evidence-ticks .evidence-plot span {
   position: absolute;
@@ -554,12 +606,22 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .evidence-range-head,
+  .evidence-reference,
+  .evidence-reference-line,
   .evidence-ticks {
     margin-left: 0;
   }
   .evidence-group {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--gap-2);
+  }
+  /* The words cover the dashed line where it passes behind them. */
+  .evidence-case > * {
+    position: relative;
+    z-index: 2;
+    justify-self: start;
+    padding-right: var(--gap-1);
+    background: var(--paper);
   }
   .evidence-gate-head {
     display: none;
@@ -591,6 +653,15 @@
   .evidence-extent {
     display: none;
   }
+  .evidence-reference .evidence-plot {
+    min-height: 40px;
+  }
+  .evidence-reference-label {
+    line-height: 20px;
+  }
+  .evidence-reference-label b {
+    display: block;
+  }
   .evidence-table-fit {
     min-width: 0;
     font-size: var(--step--1);
@@ -608,6 +679,6 @@
   }
   .evidence-nees {
     height: 260px;
-    margin-right: 52px;
+    margin-right: 60px;
   }
 }

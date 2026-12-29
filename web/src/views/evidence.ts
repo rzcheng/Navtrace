@@ -143,7 +143,16 @@ interface RangeGroup {
   rows: RangeRow[];
 }
 
-function rangeChart(label: string, groups: RangeGroup[], outOf: Published | null): Node[] {
+/** A result shared by every group, drawn once as a line through them all. */
+interface RangeReference {
+  label: string;
+  range: PublishedRange;
+}
+
+const rangeWords = (r: PublishedRange) =>
+  `median ${shown(r.median)}\u00a0m, lowest ${shown(r.low)}\u00a0m, highest ${shown(r.high)}\u00a0m.`;
+
+function rangeChart(label: string, groups: RangeGroup[], outOf: Published | null, reference?: RangeReference): Node[] {
   const options: { node: HTMLElement; text: string }[] = [];
   const list = el("div", { class: `evidence-range${outOf ? " evidence-range-settled" : ""}`, "aria-label": label });
   const grid = () =>
@@ -160,8 +169,53 @@ function rangeChart(label: string, groups: RangeGroup[], outOf: Published | null
       outOf ? el("span", { class: "evidence-settled" }, "Settled") : null,
     ),
   );
+  /** Repeated above and below, so the scale is near every row on a phone. */
+  const ticks = (place: string) =>
+    el(
+      "div",
+      { class: `evidence-row evidence-ticks evidence-ticks-${place} small`, "aria-hidden": "true" },
+      el("span", {}),
+      el(
+        "span",
+        { class: "evidence-plot" },
+        ...RMSE_AXIS.ticks.map((tick) => el("span", { style: { left: rmseX(tick) } }, String(tick))),
+      ),
+    );
+  const body = el("div", { class: "evidence-range-body", role: "presentation" });
+  list.append(body);
 
-  for (const group of groups) {
+  if (reference) {
+    const at = rmseX(reference.range.median.value);
+    const row = el(
+      "div",
+      { class: "evidence-row evidence-option evidence-reference" },
+      el("span", {}),
+      el(
+        "span",
+        { class: "evidence-plot" },
+        el(
+          "span",
+          { class: "evidence-reference-label small", style: { right: `calc(100% - ${at})` } },
+          el("b", {}, `${reference.label} ${shown(reference.range.median)}\u00a0m`),
+          " in every case",
+        ),
+      ),
+    );
+    options.push({ node: row, text: `${reference.label}, the same in every case: ${rangeWords(reference.range)}` });
+    // The line has the columns of a row, so it lands on the same scale.
+    const line = el(
+      "div",
+      { class: "evidence-row evidence-reference-line", "aria-hidden": "true" },
+      el("span", {}),
+      el("span", { class: "evidence-plot" }, el("i", { style: { left: at } })),
+    );
+    body.append(line, row);
+  }
+  body.append(ticks("top"));
+
+  for (const { label: name, about, rows: results } of groups) {
+    // Keeps a number and its unit on one line.
+    const group = { label: name, about: about.replace(/(\d) s\b/g, "$1\u00a0s"), rows: results };
     const rows = group.rows.map(({ method, range, settled }) => {
       const settledText = settled === undefined || !outOf ? null : settled ? `${shown(settled)} of ${shown(outOf)}` : "n/a";
       const node = el(
@@ -185,13 +239,11 @@ function rangeChart(label: string, groups: RangeGroup[], outOf: Published | null
       const settledNote = settledText && settled ? ` ${settledText} runs settled.` : "";
       options.push({
         node,
-        text:
-          `${group.label}, ${IDENTITY[method].name}: median ${shown(range.median)}\u00a0m, ` +
-          `lowest ${shown(range.low)}\u00a0m, highest ${shown(range.high)}\u00a0m.${settledNote}`,
+        text: `${group.label}, ${IDENTITY[method].name}: ${rangeWords(range)}${settledNote}`,
       });
       return node;
     });
-    list.append(
+    body.append(
       el(
         "div",
         { class: "evidence-group", role: "group", "aria-label": `${group.label}. ${group.about}` },
@@ -206,18 +258,7 @@ function rangeChart(label: string, groups: RangeGroup[], outOf: Published | null
     );
   }
 
-  list.append(
-    el(
-      "div",
-      { class: "evidence-row evidence-ticks small", "aria-hidden": "true" },
-      el("span", {}),
-      el(
-        "span",
-        { class: "evidence-plot" },
-        ...RMSE_AXIS.ticks.map((tick) => el("span", { style: { left: rmseX(tick) } }, String(tick))),
-      ),
-    ),
-  );
+  body.append(ticks("bottom"));
   return [list, pickable(list, options, "Hover, tap or use the arrow keys to read a row.")];
 }
 
@@ -323,7 +364,7 @@ function neesChart(): Node[] {
     { class: "evidence-key small" },
     el("li", {}, el("i", { class: "evidence-key-dot" }), "GPS lost, then returned"),
     el("li", {}, el("i", { class: "evidence-key-dot evidence-key-open" }), "Same seeds with GPS on"),
-    el("li", {}, el("i", { class: "evidence-key-band" }), `Expected if the reported uncertainty were right: ${shown(neesLow)} to ${shown(neesHigh)}`),
+    el("li", {}, el("i", { class: "evidence-key-band" }), `Approximate ${shown(LONG_FACTS.neesLevel)}% range for the mean of ${shown(LONG_FACTS.seeds)} runs if the reported uncertainty were right: ${shown(neesLow)} to ${shown(neesHigh)}`),
   );
   return [key, plot, pickable(plot, points, "Hover, tap or use the arrow keys to read a point.")];
 }
@@ -371,7 +412,9 @@ interface Section {
 
 function m2Section(open: (view: ViewId) => void): Section {
   const f = M2_FACTS;
-  const methods: Method[] = ["dr", "ekf", "gated"];
+  const methods = ["ekf", "gated"] as const;
+  // Dead reckoning never reads GPS, so all five cases print the same result.
+  const deadReckoning = M2_RMSE[0]!.dr;
   return {
     title: "GPS faults",
     nav: "GPS faults (M2)",
@@ -388,7 +431,7 @@ function m2Section(open: (view: ViewId) => void): Section {
       ),
       figure({
         title: "Position error in each case",
-        lead: "The mark is the median of three seeds. The line runs from the lowest seed to the highest. It shows spread, not a confidence interval.",
+        lead: "The mark is the median of three seeds. The bar runs from the lowest seed to the highest. It shows spread, not a confidence interval.",
         docs: ["m2_results.md"],
         body: rangeChart(
           "Position RMSE by GPS case and method",
@@ -398,8 +441,9 @@ function m2Section(open: (view: ViewId) => void): Section {
             rows: methods.map((method) => ({ method, range: row[method] })),
           })),
           null,
+          { label: IDENTITY.dr.name, range: deadReckoning },
         ),
-        note: "Dead reckoning ignores GPS, so its result is the same in every case.",
+        note: `Dead reckoning ignores GPS, which is why its result never changes. Its three seeds ran from ${shown(deadReckoning.low)} to ${shown(deadReckoning.high)}\u00a0m.`,
         table: table(
           "Whole-run position RMSE in meters, median [lowest, highest] of three seeds",
           ["Case", "Dead reckoning", "Basic EKF", "Gated EKF"],
@@ -514,7 +558,7 @@ function m3Section(): Section {
       el(
         "p",
         {},
-        "In the weak-start condition the robot stands still before the outage, so the filter learns little about its heading and gyro bias. There, some gated runs failed to settle even though every returning fix was good. A bad fix is one way into this failure, not a requirement for it.",
+        "In the weak-start conditions the robot barely moves before the outage, so the filter learns little about its heading and gyro bias. There, some gated runs failed to settle even though every returning fix was good. A bad fix is one way into this failure, not a requirement for it.",
       ),
     ],
   };
@@ -542,7 +586,7 @@ function longSection(): Section {
         lead: `Mean position NEES of the basic EKF over ${shown(f.seeds)} seeds.`,
         docs: ["long_outage_results.md"],
         body: neesChart(),
-        note: `Dots are the measured times and the line only joins them. Just before GPS returned, ${shown(f.neesNarrow)} of the mean came from the narrow direction of each run's ellipse and ${shown(f.neesWide)} from the wide one. A long ellipse can still be badly wrong across its short side.`,
+        note: `Dots are the measured times and the line only joins them. The gray range is a guide, not a pass or fail limit: with GPS on, one other time in the report, ${shown(f.neesOnAtS)}\u00a0s, was slightly above it at ${shown(f.neesOn)}. Just before GPS returned, ${shown(f.neesNarrow)} of the mean came from the narrow direction of each run's ellipse and ${shown(f.neesWide)} from the wide one. A long ellipse can still be badly wrong across its short side.`,
         table: table(
           "Mean position NEES and ellipse coverage, basic EKF",
           ["Time", "Mean position NEES", "True position inside ellipse"],
@@ -606,7 +650,7 @@ function nextSection(): Section {
         { class: "evidence-list" },
         item(
           "A sampled reference for two recordings",
-          `Many possible paths were sampled through the outage to see where the robot could really be. Just before GPS returned, the filter's nominal ${shown(f.ellipseLevel)}% ellipse held ${shown(f.massAccepted)}% of those samples in the recording that later accepted GPS, and ${shown(f.massLockout)}% in the one that locked it out.`,
+          `Starting from the filter's own estimate just before the outage, many possible paths were sampled under the same motion model, to check the filter's approximation. Just before GPS returned, the filter's nominal ${shown(f.ellipseLevel)}% ellipse held ${shown(f.massAccepted)}% of those samples in the recording that later accepted GPS, and ${shown(f.massLockout)}% in the one that locked it out. These are shares of samples in two chosen recordings, not success rates.`,
           "conditional_reference_results.md",
         ),
         item(
@@ -760,7 +804,7 @@ export function mountEvidence(root: HTMLElement, app: App): Mounted {
           el(
             "p",
             { class: "evidence-intro" },
-            "These results come from the project's own reports, recorded with the native C++ program before this site was built. Nothing in this view is computed in your browser.",
+            "These results come from the project's own reports, written before this site was built. The filter runs used the native C++ program, and the follow-up analyses were done offline in Python. Nothing in this view is computed in your browser.",
           ),
           el("button", { class: "btn btn-primary", type: "button", onclick: () => open("lab") }, "Go to the live demo"),
         ),
@@ -772,7 +816,7 @@ export function mountEvidence(root: HTMLElement, app: App): Mounted {
             "ul",
             {},
             el("li", {}, "All data is synthetic. No real robot was involved."),
-            el("li", {}, `There are few seeds: ${M2_FAILURE.length} in M2, ${shown(M3_FACTS.runsPerCondition)} in M3 and ${shown(LONG_FACTS.seeds)} in the long outage study. A seed fixes the random noise of one recording.`),
+            el("li", {}, `There are few seeds: ${M2_FAILURE.length} in M2, ${shown(M3_FACTS.runsPerCondition)} in the M3 stress study and ${shown(LONG_FACTS.seeds)} in the long outage study. M3 also ran ${shown(M3_FACTS.sanityRuns)} seeds in a short check that is not shown here. A seed fixes the random noise of one recording.`),
             el("li", {}, "M2 used a single trajectory."),
             el("li", {}, "Every one of these seeds has been looked at, so running it again is a reproduction and not a new test."),
           ),

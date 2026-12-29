@@ -282,7 +282,7 @@ export const M3_STRESS: readonly M3Row[] = [
   ),
   m3Row(
     "Weak-start clean return",
-    "The robot stands still until 20 s, then no GPS to 40 s, then good GPS.",
+    "The robot moves for 0.2 s, then stands still until 20 s. No GPS from 20 to 40 s, then good GPS.",
     "| Weak-start clean return | 3.475 [2.066,5.600] | 3.786 [2.061,17.068] | 10 / 7 |",
     ["3.475", "2.066", "5.600"],
     ["3.786", "2.061", "17.068"],
@@ -290,7 +290,7 @@ export const M3_STRESS: readonly M3Row[] = [
   ),
   m3Row(
     "Weak-start offset return",
-    "The robot stands still until 20 s, then no GPS to 40 s, then shifted fixes to 45 s.",
+    "The robot moves for 0.2 s, then stands still until 20 s. No GPS from 20 to 40 s, then shifted fixes to 45 s.",
     "| Weak-start offset return | 4.171 [3.031,6.075] | 5.520 [2.971,11.056] | 0 / 3 |",
     ["4.171", "3.031", "6.075"],
     ["5.520", "2.971", "11.056"],
@@ -302,6 +302,7 @@ const M3_PAIRED = "Gated RMSE is worse in 10/10 early-offset runs, better in 10/
 
 export const M3_FACTS = {
   runsPerCondition: cite(M3, "140 stress runs (10 independent seeds × 7 paired conditions × 2 original EKFs)", "10"),
+  sanityRuns: cite(M3, "and 30 sampled-prior model-matched sanity runs. Zero numerical, output, audit,", "30"),
   stressRuns: cite(M3, "140 stress runs (10 independent seeds × 7 paired conditions × 2 original EKFs)", "140"),
   pairedRuns: cite(M3, M3_PAIRED, "10"),
   notDurableLimitM: cite(M3, "**Eight runs meet the dwell but finish above 1 m:** weak-clean basic seeds", "1"),
@@ -350,6 +351,8 @@ export const LONG_NEES: readonly NeesPoint[] = [
 const LONG_BASIC = "| Dropout | Basic | 0.240–7.735 | 1.594 | 1830 / 0 | 30/30 | 30/30 |";
 const LONG_GATED = "| Dropout | Gated | 0.240–10.482 | 26.544 | 1607 / 223 | 23/30 | 26/30 |";
 const NEES_BAND = "For 30 runs the nominal Gaussian 95% mean-NEES reference is [1.3494,2.7766]";
+const NEES_ON_AT = "The nominal basic position ensemble slightly exceeds the reference at 15 s";
+const NEES_ON = "(2.949); its other fixed-time comparisons, including the separate pre-GPS";
 const NEES_SPLIT = "At 22 s pre-GPS, basic dropout mean position NEES splits into **22.279 along";
 
 export const LONG_FACTS = {
@@ -359,8 +362,11 @@ export const LONG_FACTS = {
   outageFromS: cite(LONG, "[2,22) s, clean return at 22 s, and ten seconds of follow-up. Truth uses independent", "2"),
   outageToS: cite(LONG, "[2,22) s, clean return at 22 s, and ten seconds of follow-up. Truth uses independent", "22"),
   ellipseLevel: cite(LONG, "| Position mean NEES | Full mean NEES | Inside own nominal 95% position ellipse |", "95"),
+  neesLevel: cite(LONG, NEES_BAND, "95"),
   neesLow: cite(LONG, NEES_BAND, "1.3494"),
   neesHigh: cite(LONG, NEES_BAND, "2.7766"),
+  neesOnAtS: cite(LONG, NEES_ON_AT, "15"),
+  neesOn: cite(LONG, NEES_ON, "2.949"),
   neesNarrow: cite(LONG, NEES_SPLIT, "22.279"),
   neesWide: cite(LONG, "each run's narrow covariance direction and 0.897 along its wide direction**.", "0.897"),
   settledEkf: count(LONG, LONG_BASIC, "30", "30"),
@@ -406,6 +412,7 @@ export const STATEMENTS = {
   m3Early: { doc: "m3_protocol.md", quote: "- Original analytical trajectory: nominal; early dropout [2,22) s with clean" },
   m3EarlyOffset: { doc: "m3_protocol.md", quote: "or +(6,-4) m GPS return during [22,27); later dropout [20,40) with clean or" },
   m3LaterOffset: { doc: "m3_protocol.md", quote: "offset return during [40,45). Both outages last 20 s. Return motion phase" },
+  m3WeakStartMoves: { doc: "m3_protocol.md", quote: "- New weak-start family: same first 0.2 s and initial truth as original, then" },
   m3WeakStart: { doc: "m3_protocol.md", quote: "stationary through 20 s; from 20 s onward use original speed/rate commands," },
   gateHelps: { doc: M2, quote: "The gate reduced RMSE for all three seeds in the spike and sustained-offset" },
   gateHurts: { doc: M2, quote: "cases, but worsened it for all three seeds in the early-dropout/offset-return" },
@@ -419,8 +426,10 @@ export const STATEMENTS = {
   worseEarly: { doc: M3, quote: M3_PAIRED },
   offlineSynthetic: { doc: M3, quote: "offline synthetic experiment, with no real-world validation or safety claim." },
   notDurable: { doc: LONG, quote: "Thus even the basic method's 30/30 settling result is not durable recovery." },
+  neesApproximate: { doc: LONG, quote: "for 2D position, [4.8247,7.3015] for all six states. These are approximate" },
   noFaultInLong: { doc: LONG, quote: "All GPS here is clean, with Gaussian measurement noise; rejection counts are" },
   notCoverage: { doc: COND, quote: "is a conditional-distribution diagnostic, not frequentist coverage across" },
+  sharedStart: { doc: COND, quote: "Gaussian is an assumption shared with the EKF, not a verified true posterior." },
   candidateStopped: { doc: MOMENT, quote: "The recommendation is **not to advance this unchanged candidate to a navigation" },
   closureLimits: { doc: "prediction_closure.md", quote: "error to that mechanism, establish calibration, or supply an online remedy." },
   mixtureNoGo: { doc: "trajectory_mixture_results.md", quote: "finished on 2026-10-18 with a **no-go** decision." },
