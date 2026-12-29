@@ -85,7 +85,8 @@ export function createRobots(options: LayerOptions): SceneLayer {
       object.visible = next !== null;
     },
 
-    update({ state, timeS, camera, width, height }: FrameContext) {
+    update(frame: FrameContext) {
+      const { state, timeS, camera } = frame;
       if (!result || !wheels) return;
       camera.updateMatrixWorld();
       camera.matrixWorld.extractBasis(point, screenUp, towardViewer);
@@ -121,7 +122,7 @@ export function createRobots(options: LayerOptions): SceneLayer {
         }
         point.copy(truthAt).addScaledVector(screenUp, ROBOT_LABEL_M);
         point.y += 0.55;
-        robotLabel.place(point, 4, camera, width, height, placed);
+        robotLabel.place(point, "above", 4, frame, placed);
       }
 
       // The followed estimate keeps its sign when several crowd together.
@@ -140,7 +141,7 @@ export function createRobots(options: LayerOptions): SceneLayer {
         // as the estimate moves away from the truth.
         marker.setGhost(showTruth ? smoothstep(0.3, 1.6, marker.object.position.distanceTo(truthAt)) : 1);
         const { position } = marker.object;
-        label.place(point.copy(position).add(towardViewer), -4, camera, width, height, placed);
+        label.place(point.copy(position).add(towardViewer), "below", 4, frame, placed);
       }
     },
 

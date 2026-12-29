@@ -247,7 +247,7 @@ export function createStage(root: HTMLElement, app: App, options: { panes: reado
     resized = false;
 
     const index = Math.min(GRID_SIZE - 1, Math.max(0, Math.floor(state.timeS * 100 + 1e-6)));
-    const frame: FrameContext = { state, timeS: state.timeS, index, dt, camera, width, height };
+    const frame: FrameContext = { state, timeS: state.timeS, index, dt, camera, width, height, insets };
     const truth = shownResult?.recording.truth;
     // Only the real robot casts a moving shadow.
     environment.placeSun(robotAt.set(...toScene(truth?.px[index] ?? 0, truth?.py[index] ?? 0)));

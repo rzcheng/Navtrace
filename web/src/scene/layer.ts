@@ -1,5 +1,6 @@
 import type { Camera, Object3D } from "three";
 import type { AppState, MethodId, RunResult } from "../core/contract.ts";
+import type { Insets } from "./camera-pose.ts";
 
 /** Passed to every layer each frame. */
 export interface FrameContext {
@@ -13,6 +14,8 @@ export interface FrameContext {
   /** Pane size in CSS pixels, for screen-space line widths. */
   width: number;
   height: number;
+  /** Strips at the pane edges that page panels cover, in CSS pixels. */
+  insets: Insets;
 }
 
 /** One part of the 3D scene: ground, robots, trails, ellipses, GPS fixes. */

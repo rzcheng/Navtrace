@@ -1,5 +1,5 @@
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Sprite, SpriteMaterial, SRGBColorSpace, Vector3 } from "three";
-import type { Camera } from "three";
+import type { FrameContext } from "./layer.ts";
 import type { GpsState } from "./robot-gps.ts";
 
 const FONT = '"Overpass Variable", "Overpass", "Helvetica Neue", Arial, sans-serif';
@@ -9,6 +9,10 @@ const PAD = 7;
 const ICON = 12;
 const INK = "#17181a";
 const TARMAC = "#26282b";
+/** Signs keep this far from the edge of the free area. */
+const EDGE_PX = 6;
+
+type PaneView = Pick<FrameContext, "camera" | "width" | "height" | "insets">;
 
 export interface LabelSection {
   text: string;
@@ -118,38 +122,50 @@ export class Label {
   }
 
   /**
-   * Pins the sign offsetPx above (positive) or below (negative) a scene point
-   * and fades it where it would cover a more important one.
+   * Pins the sign gapPx above, below or right of a scene point. It slides to
+   * stay inside the part of the pane that panels leave free, and fades where it
+   * would cover a more important sign.
    */
-  place(point: Vector3, offsetPx: number, camera: Camera, paneWidth: number, paneHeight: number, placed: Placed): void {
+  place(point: Vector3, side: "above" | "below" | "right", gapPx: number, frame: PaneView, placed: Placed): void {
+    const { camera, width: paneWidth, height: paneHeight, insets } = frame;
     const p = camera.projectionMatrix.elements;
     const depth = -this.view.copy(point).applyMatrix4(camera.matrixWorldInverse).z;
     this.sprite.visible = depth > 0 && paneHeight > 0;
     if (!this.sprite.visible) return;
 
+    this.view.applyMatrix4(camera.projectionMatrix);
+    const x = ((this.view.x + 1) / 2) * paneWidth;
+    const y = ((1 - this.view.y) / 2) * paneHeight;
+    let left = side === "right" ? x + gapPx : x - this.width / 2;
+    let top = side === "right" ? y - HEIGHT / 2 : side === "above" ? y - gapPx - HEIGHT : y + gapPx;
+    const free = {
+      left: insets.left + EDGE_PX,
+      right: paneWidth - insets.right - EDGE_PX,
+      top: insets.top + EDGE_PX,
+      bottom: paneHeight - insets.bottom - EDGE_PX,
+    };
+    // A point that is itself out of view does not drag its sign along the edge.
+    if (x > free.left && x < free.right && y > free.top && y < free.bottom) {
+      left = Math.max(free.left, Math.min(free.right - this.width, left));
+      top = Math.max(free.top, Math.min(free.bottom - HEIGHT, top));
+    }
+
     // Meters covered by one CSS pixel at this depth; constant if orthographic.
     const metersPerPx = (2 * (p[11] === 0 ? 1 : depth)) / (paneHeight * p[5]!);
     this.sprite.position.copy(point);
     this.sprite.scale.set(this.width * metersPerPx, HEIGHT * metersPerPx, 1);
-    this.sprite.center.set(0.5, offsetPx >= 0 ? -offsetPx / HEIGHT : 1 - offsetPx / HEIGHT);
+    // The sprite's center is the spot on the sign that sits on the point.
+    this.sprite.center.set((x - left) / this.width, 1 - (y - top) / HEIGHT);
 
-    this.view.applyMatrix4(camera.projectionMatrix);
-    const x = ((this.view.x + 1) / 2) * paneWidth;
-    const y = ((1 - this.view.y) / 2) * paneHeight - offsetPx;
-    const box: ScreenBox = {
-      left: x - this.width / 2,
-      right: x + this.width / 2,
-      top: offsetPx >= 0 ? y - HEIGHT : y,
-      bottom: offsetPx >= 0 ? y : y + HEIGHT,
-      weight: 1,
-    };
+    const box: ScreenBox = { left, right: left + this.width, top, bottom: top + HEIGHT, weight: 1 };
     let covered = 0;
     for (const other of placed) {
       const w = Math.min(box.right, other.right) - Math.max(box.left, other.left);
       const h = Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top);
       if (w > 0 && h > 0) covered += (other.weight * w * h) / (this.width * HEIGHT);
     }
-    box.weight = Math.max(0, 1 - covered / 0.3);
+    // Fade over a small overlap, so two signs are never half legible.
+    box.weight = Math.max(0, 1 - covered / 0.1);
     this.sprite.material.opacity = box.weight;
     this.sprite.visible = box.weight > 0.02;
     placed.push(box);

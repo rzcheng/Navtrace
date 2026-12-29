@@ -196,7 +196,7 @@ describe("with the real estimator", () => {
     camera.lookAt(30, 0, -20);
     const visible = { truth: true, dr: true, ekf: true, gated: true };
     const state = { showEllipses: true, visible, ...patch } as AppState;
-    return { state, timeS, index: Math.floor(timeS * 100), dt: 0, camera, width: 960, height: 600 };
+    return { state, timeS, index: Math.floor(timeS * 100), dt: 0, camera, width: 960, height: 600, insets: { left: 0, right: 0, top: 0, bottom: 0 } };
   };
 
   it("turns the fill to match the outline in scene coordinates", () => {

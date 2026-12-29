@@ -123,7 +123,7 @@ export function createFixes(options: LayerOptions): SceneLayer {
   };
 
   const placeGateLabel = (threshold: number, outline: readonly Point[], alpha: number, frame: FrameContext) => {
-    const { camera, width, height, dt, state } = frame;
+    const { camera, width, dt, state } = frame;
     if (threshold !== labelThreshold) {
       labelThreshold = threshold;
       // Chi-square with 2 degrees of freedom: probability inside is 1 - exp(-t / 2).
@@ -140,13 +140,12 @@ export function createFixes(options: LayerOptions): SceneLayer {
     labelTarget.set(...ends[1]!);
     const glide = state.playing && !reducedMotion.matches && labelAt.distanceTo(labelTarget) < 3;
     labelAt.lerp(labelTarget, glide ? 1 - Math.exp(-8 * dt) : 1);
-    gateLabel.place(labelAt, 0, camera, width, height, []);
+    // Leave 9 px between the sign and the line.
+    gateLabel.place(labelAt, "right", 9, frame, []);
 
     const { sprite } = gateLabel;
     const widthPx = (reach(ends[1]!) - reach(ends[0]!)) / metersPerPx(labelAt, frame);
     sprite.visible &&= widthPx > 70 && width >= 480;
-    // The sign is 22 px high; leave 9 px between it and the line.
-    sprite.center.set((-9 / 22) * (sprite.scale.y / sprite.scale.x), 0.5);
     sprite.material.opacity = alpha;
   };
 
