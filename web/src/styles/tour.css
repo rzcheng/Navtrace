@@ -1,0 +1,370 @@
+/*
+ * The guided tour. On wide windows the stage fills the view and the card
+ * stands on it like a road sign. On narrow ones the stage stays pinned while
+ * the card scrolls over it, with the step buttons fixed at the bottom.
+ */
+.tour {
+  --tour-card: 452px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.tour [hidden] {
+  display: none;
+}
+.tour-view {
+  position: relative;
+  min-height: 0;
+}
+.tour-stage {
+  position: absolute;
+  inset: 0;
+}
+
+/* Which line is which, on the tarmac. */
+.tour-key {
+  position: absolute;
+  top: var(--gap-4);
+  left: var(--gap-4);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px var(--gap-4);
+  margin: 0;
+  padding: 8px var(--gap-3) 6px;
+  border-radius: var(--radius);
+  background: var(--tarmac-deep);
+  color: var(--paint);
+  font-size: var(--step--1);
+  font-weight: 600;
+  line-height: 1.2;
+  list-style: none;
+  pointer-events: none;
+}
+.tour-key li {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-2);
+}
+.tour-key svg {
+  margin-top: -2px;
+}
+
+/* -------------------------------------------------------------------- card */
+.tour-card {
+  position: relative;
+  padding: var(--gap-2) var(--gap-4) var(--gap-5);
+  background: var(--paper);
+}
+.tour-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-3);
+  border-bottom: 1px solid var(--line);
+}
+.tour-title {
+  color: var(--ink-2);
+  font-size: var(--step-0);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0;
+}
+.tour-place {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: var(--target);
+  padding: 2px 0 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 700 var(--step-0) / 1.2 var(--font);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.tour-place::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-top: -5px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.tour-place[aria-expanded="true"]::after {
+  margin-top: 3px;
+  transform: rotate(225deg);
+}
+.tour-story {
+  display: grid;
+  gap: var(--gap-3);
+  padding-top: var(--gap-3);
+}
+.tour-heading {
+  font-size: 1.5rem;
+}
+.tour-heading:focus-visible {
+  outline: none;
+}
+.tour-text {
+  line-height: 1.45;
+}
+.tour-story > .btn {
+  justify-self: start;
+}
+
+/* The full step list takes the place of the step while it is open. */
+.tour-list ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.tour-list li {
+  border-bottom: 1px solid var(--line);
+  counter-increment: step;
+}
+.tour-list button {
+  display: grid;
+  grid-template-columns: 2ch 1fr;
+  gap: var(--gap-3);
+  align-items: center;
+  width: 100%;
+  min-height: var(--target);
+  padding: 6px var(--gap-2);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 500 var(--step-0) / 1.3 var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+.tour-list button::before {
+  content: counter(step);
+  color: var(--ink-2);
+  text-align: right;
+}
+.tour-list button:hover {
+  background: var(--paper-2);
+}
+.tour-list button[aria-current] {
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+}
+.tour-list button[aria-current]::before {
+  color: inherit;
+}
+.tour-list-side {
+  padding: var(--gap-4) var(--gap-2) var(--gap-2);
+  font-weight: 700;
+}
+
+/* ----------------------------------------------------------------- figures */
+.tour-table th,
+.tour-table td {
+  padding: 5px 0 3px var(--gap-3);
+  vertical-align: baseline;
+}
+.tour-table :is(th, td):first-child {
+  padding-left: 0;
+}
+.tour-table thead :is(th, td) {
+  padding-top: 0;
+  vertical-align: top;
+}
+.tour-table td {
+  white-space: nowrap;
+}
+.tour-table tbody th {
+  font-weight: 500;
+  font-size: var(--step--1);
+  line-height: 1.3;
+}
+.tour-table .tour-value {
+  font-size: var(--step-0);
+  font-weight: 600;
+}
+.tour-table .tour-value[data-waiting] {
+  color: var(--ink-3);
+  font-family: var(--font);
+  font-weight: 500;
+}
+.tour-unit {
+  color: var(--ink-2);
+  font-weight: 400;
+  font-size: var(--step--1);
+  white-space: nowrap;
+}
+.tour-when {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+  color: var(--ink-2);
+  font-size: var(--step--1);
+  line-height: 1.2;
+}
+.tour-table [data-lead] th {
+  font-weight: 700;
+  font-size: var(--step-0);
+}
+.tour-table [data-lead] .tour-value:not([data-waiting]) {
+  font-size: var(--step-2);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+.tour-verdict:not(:empty) {
+  display: block;
+  width: max-content;
+  margin-top: 4px;
+  padding: 3px 7px 1px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  font-size: var(--step--1);
+  font-weight: 700;
+}
+.tour-verdict[data-verdict="accepted"] {
+  color: var(--good);
+}
+.tour-verdict[data-verdict="rejected"] {
+  color: var(--bad);
+}
+.tour-source,
+.tour-facts,
+.tour-provenance {
+  color: var(--ink-2);
+  font-size: var(--step--1);
+  line-height: 1.45;
+}
+.tour-source {
+  padding-top: var(--gap-2);
+}
+.tour-provenance {
+  margin-top: var(--gap-4);
+  padding-top: var(--gap-3);
+  border-top: 1px solid var(--line);
+}
+.tour-provenance .tag-live {
+  margin-right: 4px;
+}
+.tour-seeds {
+  margin-top: var(--gap-2);
+}
+.tour-seeds :is(th, td) {
+  padding: 7px 0 5px var(--gap-2);
+  vertical-align: bottom;
+}
+.tour-seeds :is(th, td):first-child {
+  padding-left: 0;
+}
+.tour-seeds thead th {
+  font-size: var(--step--1);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+/* --------------------------------------------------------------------- nav */
+.tour-nav {
+  display: flex;
+  gap: var(--gap-2);
+  padding: var(--gap-3) var(--gap-4);
+  border-top: 1px solid var(--line-strong);
+  background: var(--paper);
+}
+.tour-nav .btn-primary {
+  flex: 1;
+}
+.tour-nav .btn:not(.btn-primary):last-of-type {
+  margin-right: auto;
+}
+
+/* ------------------------------------------------------------------ narrow */
+@media (max-width: 959px) {
+  .tour {
+    min-height: calc(100dvh - var(--shell-h));
+  }
+  .tour-view {
+    position: sticky;
+    top: var(--shell-h);
+    height: clamp(200px, 40dvh, 460px);
+  }
+  .tour-stage {
+    --stage-inset-top: 44px;
+  }
+  .tour-key {
+    top: var(--gap-2);
+    left: var(--gap-2);
+    max-width: calc(100% - 2 * var(--gap-2));
+  }
+  /* A bottom sheet: it slides over the pinned stage as the page scrolls. */
+  .tour-card {
+    z-index: 2;
+    margin-top: calc(-1 * var(--radius));
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+  .tour-card,
+  .tour-nav {
+    width: 100%;
+  }
+  .tour-story {
+    max-width: 68ch;
+  }
+  .tour-timeline {
+    position: relative;
+    z-index: 2;
+    border-top: 1px solid var(--line);
+    background: var(--paper);
+  }
+  .tour-nav {
+    position: sticky;
+    z-index: 3;
+    bottom: 0;
+    order: 1;
+  }
+}
+
+@media (max-width: 400px) {
+  .tour-table :is(th, td):not(:first-child) {
+    padding-left: var(--gap-2);
+  }
+  .tour-table [data-lead] .tour-value:not([data-waiting]) {
+    font-size: var(--step-1);
+  }
+}
+
+/* -------------------------------------------------------------------- wide */
+@media (min-width: 960px) {
+  .tour {
+    grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr) var(--tour-card) var(--gap-4);
+    min-height: 0;
+  }
+  .tour-view {
+    grid-area: 1 / 1 / 3 / -1;
+  }
+  .tour-stage {
+    --stage-inset-right: 468px;
+    --stage-inset-top: 48px;
+  }
+  .tour-card {
+    grid-area: 1 / 2;
+    align-self: end;
+    max-height: calc(100% - var(--gap-4));
+    padding-inline: var(--gap-5);
+    border-radius: var(--radius) var(--radius) 0 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .tour-nav {
+    position: relative;
+    grid-area: 2 / 2;
+    margin-bottom: var(--gap-4);
+    padding-inline: var(--gap-5);
+    border-radius: 0 0 var(--radius) var(--radius);
+  }
+  .tour-timeline {
+    grid-area: 3 / 1 / 4 / -1;
+    border-top: 1px solid var(--line);
+  }
+}
