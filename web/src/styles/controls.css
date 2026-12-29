@@ -1,0 +1,320 @@
+/* The simulation panel. Sized by its container, from about 280px up. */
+.controls {
+  container: controls / inline-size;
+  display: grid;
+  align-content: start;
+  background: var(--paper);
+}
+.controls > * {
+  padding: 0 var(--gap-4);
+}
+.controls [hidden] {
+  display: none;
+}
+
+.controls-scenario {
+  display: grid;
+  gap: var(--gap-2);
+  padding-block: var(--gap-3) var(--gap-4);
+}
+.controls select {
+  width: 100%;
+  font-weight: 700;
+}
+.controls-reproduction:empty {
+  display: none;
+}
+.controls-reproduction {
+  padding: var(--gap-3);
+  border-radius: var(--radius);
+  background: var(--paper-2);
+}
+
+/* ---------------------------------------------------------------- sections */
+.controls-section {
+  border-top: 1px solid var(--line);
+}
+.controls-section > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-3);
+  min-height: 48px;
+  margin: 0 calc(-1 * var(--gap-4));
+  padding: 0 var(--gap-4);
+  cursor: pointer;
+  list-style: none;
+}
+.controls-section > summary::-webkit-details-marker {
+  display: none;
+}
+.controls-section > summary:hover {
+  background: var(--paper-2);
+}
+.controls-section > summary:focus-visible {
+  outline-offset: -3px;
+}
+.controls-section > summary svg {
+  flex: none;
+  transition: transform 140ms ease-out;
+}
+.controls-section[open] > summary svg {
+  transform: rotate(180deg);
+}
+.controls-section h3 {
+  flex: 1;
+}
+.controls-note {
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+.controls-body {
+  display: grid;
+  gap: var(--gap-3);
+  padding-bottom: var(--gap-5);
+}
+
+/* ------------------------------------------------------------------ faults */
+.controls-action {
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--gap-3);
+}
+.controls-action .btn {
+  padding: 0 var(--gap-2);
+}
+.controls-action-rest {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-2);
+}
+.controls-action-rest input {
+  width: 68px;
+  padding: 0 var(--gap-2);
+}
+.controls-shift {
+  display: grid;
+  gap: var(--gap-3);
+  padding-top: var(--gap-1);
+}
+.controls-vector {
+  display: grid;
+  grid-template: "pad east" auto "pad north" auto "text text" auto / 144px minmax(0, 1fr);
+  gap: var(--gap-2) var(--gap-3);
+  align-items: end;
+}
+.controls-vector input {
+  width: 100%;
+}
+.controls-vector-text {
+  grid-area: text;
+  color: var(--ink-2);
+}
+.controls-pad {
+  grid-area: pad;
+  align-self: center;
+  aspect-ratio: 1;
+  border-radius: var(--radius);
+  background: var(--tarmac);
+  cursor: crosshair;
+  touch-action: none;
+}
+.controls-pad svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.controls-pad-ring,
+.controls-pad-axis {
+  fill: none;
+  stroke: var(--paint);
+  stroke-width: 1.5;
+}
+.controls-pad-inner,
+.controls-pad-axis {
+  stroke-width: 0.75;
+  stroke-opacity: 0.4;
+}
+.controls-pad-letter {
+  fill: var(--paint);
+  font: 700 11px var(--font);
+}
+.controls-pad-line {
+  stroke: var(--signal);
+  stroke-width: 2.5;
+}
+.controls-pad-truth {
+  fill: var(--paint);
+}
+.controls-pad-handle {
+  fill: var(--signal);
+  stroke: var(--tarmac-deep);
+  stroke-width: 2;
+}
+
+.controls-said-box {
+  display: grid;
+  gap: var(--gap-3);
+  padding: var(--gap-3);
+  border-radius: var(--radius);
+  background: var(--paper-2);
+}
+.controls-said-box[data-empty] {
+  /* Kept in the page, so screen readers announce the first message. */
+  position: absolute;
+  padding: 0;
+}
+.controls-said {
+  font-weight: 600;
+}
+.controls-said:focus {
+  outline: none;
+}
+.controls-said-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-2);
+}
+
+.controls-unit {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.controls-error {
+  color: var(--bad);
+  font-size: var(--step--1);
+  font-weight: 600;
+}
+.controls input[aria-invalid] {
+  border-color: var(--bad);
+  background: var(--bad-soft);
+}
+
+/* ------------------------------------------------------------------- noise */
+.controls-noise {
+  --thumb: 22px;
+}
+.controls-noise + .controls-noise {
+  padding-top: var(--gap-3);
+  border-top: 1px solid var(--line);
+}
+.controls-noise-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-3);
+  font-weight: 700;
+}
+.controls-noise-head input {
+  flex: none;
+  width: 92px;
+}
+.controls input.controls-slider {
+  display: block;
+  height: var(--target);
+  margin: 0;
+  appearance: none;
+  background: none;
+}
+.controls-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background:
+    linear-gradient(var(--ink), var(--ink)) 0 0 / calc(var(--thumb) / 2 + var(--filled, 0) * (100% - var(--thumb))) 100% no-repeat,
+    var(--line-strong);
+}
+.controls-signed::-webkit-slider-runnable-track {
+  background: var(--line-strong);
+}
+.controls-slider::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line-strong);
+}
+.controls-slider::-moz-range-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--ink);
+}
+.controls-signed::-moz-range-progress {
+  background: none;
+}
+.controls-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: -8px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+}
+.controls-slider::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+}
+/* A painted tick where the study's own setting sits on the track. */
+.controls-standard {
+  --at: calc(var(--thumb) / 2 + var(--standard) * (100% - var(--thumb)));
+  position: relative;
+  height: 24px;
+  margin-top: -9px;
+  padding-top: 5px;
+  color: var(--ink-2);
+  font-size: var(--step--1);
+  line-height: 20px;
+}
+.controls-standard::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(var(--at) - 1px);
+  width: 2px;
+  height: 6px;
+  background: var(--ink);
+}
+.controls-standard span {
+  position: absolute;
+  left: max(0px, calc(var(--at) - 42px));
+  width: 84px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* -------------------------------------------------------------------- seed */
+.controls-seed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--gap-2);
+}
+.controls-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-2);
+}
+.controls-picks p {
+  width: 100%;
+}
+.controls-picks .btn {
+  padding: 0 var(--gap-3);
+  font-family: var(--mono);
+}
+
+.controls-foot {
+  display: grid;
+  justify-items: start;
+  gap: var(--gap-2);
+  padding-block: var(--gap-4);
+  border-top: 1px solid var(--line);
+}
+
+@container controls (min-width: 480px) {
+  .controls-vector {
+    grid-template: "pad east north" auto "pad text text" 1fr / 168px minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
