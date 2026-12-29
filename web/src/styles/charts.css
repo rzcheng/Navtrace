@@ -1,0 +1,332 @@
+/* Live charts. Marks are painted on canvas; all text is HTML in ink colors. */
+.charts {
+  container: charts / inline-size;
+  position: relative;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--step--1);
+  line-height: 1.2;
+}
+.charts [hidden] {
+  display: none;
+}
+
+.charts-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--gap-3);
+  min-height: 26px;
+}
+.charts-title {
+  max-width: none;
+  padding-top: 4px;
+  font-weight: 700;
+  font-size: var(--step-0);
+}
+/* Drawn small, but the area that takes the tap is 44px tall. */
+.charts-fit {
+  position: relative;
+  flex: none;
+  min-height: 26px;
+  padding: 2px 8px 0;
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 var(--step--1) / 1 var(--font);
+  cursor: pointer;
+}
+.charts-fit::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: -10px -6px;
+}
+.charts-fit:hover {
+  background: var(--paper-2);
+}
+.charts-fit[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* --------------------------------------------------------------------- key */
+.charts-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--gap-4);
+  margin: 2px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+.charts-key li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.charts-key .charts-owner {
+  font-weight: 700;
+}
+.charts-panel + .charts-panel {
+  margin-top: var(--gap-2);
+}
+.charts-name,
+.charts-short,
+.charts-hint {
+  color: var(--ink-2);
+}
+.charts-short {
+  display: none;
+}
+.charts-value {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.charts-key [data-state="none"] .charts-value {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+@container charts (max-width: 460px) {
+  .charts-key {
+    column-gap: var(--gap-3);
+  }
+  .charts-title {
+    font-size: var(--step--1);
+  }
+  .charts-short {
+    display: inline;
+  }
+  .charts-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+.charts-swatch {
+  position: relative;
+  flex: none;
+  width: 18px;
+  height: 10px;
+}
+.charts-swatch::before,
+.charts-swatch::after {
+  position: absolute;
+}
+.charts-swatch[data-mark="line"]::before {
+  content: "";
+  inset: 4px 0 auto;
+  height: 2.5px;
+  background: var(--c);
+}
+.charts-swatch[data-mark="line"][data-path="dr"]::before {
+  background: repeating-linear-gradient(90deg, var(--c) 0 3px, transparent 3px 5px);
+}
+.charts-swatch[data-mark="line"][data-path="gated"]::before {
+  background: linear-gradient(90deg, var(--c) 0 7px, transparent 7px 11px, var(--c) 11px);
+}
+.charts-swatch[data-mark="claim"]::before {
+  content: "";
+  inset: 0;
+  border-top: 1.5px solid var(--c);
+  background: color-mix(in srgb, var(--c) 16%, transparent);
+}
+.charts-swatch:is([data-mark="dot"], [data-mark="ring"], [data-mark="cross"]) {
+  width: 10px;
+}
+.charts-swatch[data-mark="dot"]::before,
+.charts-swatch[data-mark="ring"]::before {
+  content: "";
+  inset: 1px;
+  border: 1.75px solid var(--c);
+  border-radius: 50%;
+}
+.charts-swatch[data-mark="dot"]::before {
+  background: var(--c);
+}
+.charts-swatch[data-mark="cross"]::before,
+.charts-swatch[data-mark="cross"]::after,
+li[data-state="rejected"] .charts-swatch::before,
+li[data-state="rejected"] .charts-swatch::after {
+  content: "";
+  inset: 4px -1px auto;
+  height: 2px;
+  border: 0;
+  border-radius: 0;
+  background: var(--c);
+  transform: rotate(45deg);
+}
+.charts-swatch[data-mark="cross"]::after,
+li[data-state="rejected"] .charts-swatch::after {
+  transform: rotate(-45deg);
+}
+.charts-swatch[data-mark="outside"]::before {
+  content: "";
+  inset: 3px 0;
+  background: var(--bad);
+}
+li[data-state="inside"] .charts-swatch::before {
+  background: var(--line);
+}
+
+/* ------------------------------------------------------------------ drawing */
+.charts-plot {
+  position: relative;
+  border-radius: 3px;
+  cursor: crosshair;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.charts-canvas {
+  position: absolute;
+  inset: 0 auto auto 0;
+  display: block;
+}
+.charts-labels span,
+.charts-end {
+  position: absolute;
+  font-size: 0.75rem;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.charts-labels .charts-tick {
+  color: var(--ink-2);
+  transform: translate(-100%, -42%);
+}
+.charts-labels .charts-time {
+  padding-top: 2px;
+  color: var(--ink-2);
+  transform: translateX(-50%);
+}
+.charts-labels .charts-fault {
+  font-weight: 700;
+  transform: translateX(-50%);
+}
+.charts-labels .charts-gate {
+  font-weight: 700;
+  transform: translateY(-50%);
+}
+.charts-gate span {
+  position: static;
+  display: block;
+  margin-top: 1px;
+}
+.charts-ends {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.charts-end {
+  top: 0;
+  left: 0;
+  padding-top: 1px;
+  font-weight: 700;
+}
+.charts-end::before {
+  content: "";
+  position: absolute;
+  top: calc(50% + var(--rise) - 0.75px);
+  left: -8px;
+  width: var(--length);
+  height: 1.5px;
+  background: var(--c);
+  transform: rotate(var(--turn));
+  transform-origin: 0 50%;
+}
+.charts-dot {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  background: var(--c);
+}
+
+.charts-playhead,
+.charts-crosshair {
+  position: absolute;
+  top: 13px;
+  bottom: 17px;
+  left: 0;
+  width: 0;
+  pointer-events: none;
+}
+.charts-panel:not(:last-child) :is(.charts-playhead, .charts-crosshair) {
+  bottom: 4px;
+}
+.charts-panel:not(:first-child) :is(.charts-playhead, .charts-crosshair) {
+  top: 4px;
+}
+/* The same bar as the timeline playhead. */
+.charts-playhead::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: -2px;
+  width: 4px;
+  border: solid var(--ink);
+  border-width: 0 1px;
+  background: var(--signal);
+}
+.charts-crosshair::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: -0.5px;
+  width: 1px;
+  background: var(--ink);
+}
+
+.charts-tip {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  left: 0;
+  display: grid;
+  gap: 4px;
+  width: max-content;
+  max-width: 100%;
+  padding: 7px 9px 6px;
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  background: var(--paper);
+  font-size: var(--step--1);
+  line-height: 1.15;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.charts-tip-time {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--gap-3);
+  font-weight: 700;
+}
+.charts-tip-time span,
+.charts-tip-row span {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.charts-tip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.charts-message {
+  display: grid;
+  place-items: center;
+  max-width: none;
+  padding: var(--gap-3);
+  border: 1px dashed var(--line-strong);
+  border-radius: 4px;
+  color: var(--ink-2);
+  text-align: center;
+}
