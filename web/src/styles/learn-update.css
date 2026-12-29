@@ -1,0 +1,276 @@
+/* Explainer: a GPS fix pulls the estimate part of the way. */
+.learn-update {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--gap-4);
+}
+.learn-update-figure {
+  display: grid;
+  gap: var(--gap-6);
+  margin-block: var(--gap-2);
+}
+@container (min-width: 780px) {
+  .learn-update-figure {
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  }
+}
+.learn-update-pull,
+.learn-update-real {
+  display: grid;
+  gap: var(--gap-3);
+  align-content: start;
+}
+.learn-update-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-1) var(--gap-3);
+  min-height: 26px;
+}
+
+.learn-update-plot {
+  position: relative;
+  height: 306px;
+  overflow: hidden;
+}
+.learn-update-plot svg {
+  display: block;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* Sideways drags belong to the handle; vertical swipes still scroll the page. */
+.learn-update-pull .learn-update-plot svg {
+  touch-action: pan-y;
+}
+.learn-update-plot text {
+  font: 500 var(--step--1) / 1 var(--font);
+  fill: var(--ink-2);
+}
+.learn-update-tarmac {
+  border-radius: var(--radius);
+  background: var(--tarmac);
+}
+
+/* Before is a dashed outline, the fix is ink or white, after is filled blue. */
+.learn-update-bell {
+  fill: none;
+  stroke-width: 2.5;
+}
+.learn-update-bell.is-before {
+  stroke: var(--ekf);
+  stroke-dasharray: 6 4;
+}
+.learn-update-bell.is-fix {
+  stroke: var(--ink);
+}
+.learn-update-bell.is-after {
+  fill: color-mix(in srgb, var(--ekf) 18%, transparent);
+  stroke: var(--ekf);
+}
+.learn-update-axis line {
+  stroke: var(--line-strong);
+}
+.learn-update-axis text {
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-width: 4px;
+}
+.learn-update-stems {
+  fill: none;
+  stroke: var(--line-strong);
+}
+.learn-update-gap {
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-dasharray: 2 5;
+}
+.learn-update-move {
+  stroke: var(--ekf);
+  stroke-width: 6;
+}
+.learn-update-start {
+  fill: var(--paper);
+  stroke: var(--ekf);
+  stroke-width: 2.5;
+}
+.learn-update-end {
+  fill: var(--ekf);
+  stroke: var(--paper);
+  stroke-width: 2;
+  pointer-events: none;
+}
+.learn-update-plot .learn-update-share {
+  font-weight: 700;
+  font-size: var(--step-0);
+  fill: var(--ink);
+}
+
+.learn-update-handle {
+  cursor: ew-resize;
+  outline: none;
+  touch-action: none;
+}
+.learn-update-hit {
+  fill: transparent;
+}
+.learn-update-knob {
+  fill: var(--signal);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.learn-update-grip {
+  fill: none;
+  stroke: var(--on-signal);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.learn-update-ring {
+  fill: none;
+}
+.learn-update-handle:focus-visible .learn-update-ring {
+  stroke: var(--ekf);
+  stroke-width: 3;
+}
+
+.learn-update-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--gap-5);
+}
+.learn-update-label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--gap-3);
+}
+.learn-update-controls input {
+  height: var(--target);
+}
+.learn-update-gainbox {
+  display: grid;
+  font-weight: 700;
+}
+.learn-update-gain {
+  font-size: var(--step-3);
+  line-height: 1.2;
+}
+
+.learn-update-table th,
+.learn-update-table td {
+  padding: 6px 0 6px var(--gap-2);
+}
+.learn-update-table thead th {
+  font-size: var(--step--1);
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.learn-update-table tbody th {
+  padding-left: 0;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.learn-update-table .num {
+  font-size: var(--step--1);
+  white-space: nowrap;
+}
+.learn-update-swatch {
+  margin-right: var(--gap-2);
+  vertical-align: -2px;
+  fill: none;
+  stroke: var(--ekf);
+  stroke-width: 2;
+}
+.learn-update-swatch.is-before {
+  stroke-dasharray: 4 2.5;
+}
+.learn-update-swatch.is-fix {
+  stroke: var(--ink);
+}
+.learn-update-swatch.is-after {
+  fill: color-mix(in srgb, var(--ekf) 30%, transparent);
+}
+
+.learn-update-outline {
+  fill: none;
+  stroke-width: 2;
+}
+.learn-update-outline.is-before {
+  stroke: var(--ekf-stage);
+  stroke-dasharray: 6 4;
+}
+.learn-update-outline.is-fix {
+  stroke: var(--on-tarmac-2);
+  stroke-width: 1.5;
+}
+.learn-update-outline.is-after {
+  fill: color-mix(in srgb, var(--ekf-stage) 30%, transparent);
+  stroke: var(--ekf-stage);
+}
+.learn-update-fixmark {
+  fill: var(--tarmac);
+  stroke: var(--paint);
+  stroke-width: 2.5;
+}
+.learn-update-tarmac .learn-update-gap {
+  stroke: var(--paint);
+}
+.learn-update-tarmac .learn-update-move {
+  stroke: var(--ekf-stage);
+}
+.learn-update-tarmac .learn-update-start {
+  fill: var(--tarmac);
+  stroke: var(--ekf-stage);
+}
+.learn-update-tarmac .learn-update-end {
+  fill: var(--ekf-stage);
+  stroke: var(--paint);
+}
+.learn-update-tarmac text {
+  fill: var(--paint);
+  paint-order: stroke;
+  stroke: var(--tarmac);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.learn-update-tarmac .learn-update-name {
+  font-size: var(--step-0);
+  font-weight: 700;
+}
+.learn-update-scale {
+  fill: none;
+  stroke: var(--paint);
+  stroke-width: 2;
+}
+.learn-update-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  max-width: none;
+  padding: var(--gap-4);
+  color: var(--paint);
+  text-align: center;
+}
+.learn-update-real [hidden] {
+  display: none;
+}
+
+.learn-update-equation {
+  display: grid;
+  gap: var(--gap-2);
+}
+.learn-update-math {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-1) var(--gap-5);
+  font-size: var(--step-0);
+}
+.learn-update-math p {
+  white-space: nowrap;
+}
+.learn-update sup {
+  line-height: 0;
+}
