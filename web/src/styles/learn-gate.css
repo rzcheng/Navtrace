@@ -1,0 +1,325 @@
+/* Explainer: the gate. Sizes follow the article's own width, not the window. */
+
+.learn-gate {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--gap-4);
+}
+.learn-gate-body {
+  display: grid;
+  gap: var(--gap-5);
+  margin-top: var(--gap-3);
+}
+.learn-gate-message {
+  display: grid;
+  place-items: center;
+  min-height: 420px;
+  max-width: none;
+  padding: var(--gap-5);
+  border-radius: var(--radius);
+  background: var(--tarmac);
+  color: var(--paint);
+  text-align: center;
+}
+
+/* Controls */
+.learn-gate-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-4) var(--gap-6);
+}
+.learn-gate-controls .tag-live {
+  align-self: end;
+  margin-left: auto;
+}
+.learn-gate-choice {
+  display: grid;
+  gap: var(--gap-1);
+}
+.learn-gate-choice-label {
+  font-weight: 700;
+}
+.learn-gate-buttons {
+  display: flex;
+}
+.learn-gate-buttons .btn {
+  border-radius: 0;
+}
+.learn-gate-buttons .btn:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+.learn-gate-buttons .btn:last-child {
+  margin-left: -1.5px;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+.learn-gate-buttons .btn:focus-visible {
+  z-index: 1;
+}
+
+/* Figure */
+.learn-gate-figure {
+  display: grid;
+  gap: var(--gap-4);
+}
+.learn-gate-stage {
+  height: clamp(260px, 64cqi, 480px);
+  border-radius: var(--radius);
+  background: var(--tarmac);
+  overflow: hidden;
+}
+.learn-gate-field {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.learn-gate-grid {
+  fill: none;
+  stroke: var(--paint);
+  stroke-opacity: 0.07;
+}
+.learn-gate-region {
+  fill: var(--gated-stage);
+  fill-opacity: 0.2;
+  stroke: var(--gated-stage);
+  stroke-width: 2.5;
+  stroke-dasharray: 9 5;
+}
+.learn-gate-text,
+.learn-gate-region-label {
+  fill: var(--paint);
+  stroke: var(--tarmac);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font: 700 var(--step--1) / 1 var(--font);
+  pointer-events: none;
+}
+.learn-gate-region-label {
+  stroke: none;
+}
+.learn-gate-miss {
+  stroke: var(--paint);
+  stroke-width: 2;
+  stroke-dasharray: 3 5;
+}
+.learn-gate-prediction circle {
+  fill: var(--gated-stage);
+  stroke: var(--paint);
+  stroke-width: 2;
+}
+.learn-gate-prediction path {
+  stroke: var(--paint);
+  stroke-width: 2;
+}
+.learn-gate-truth {
+  fill: var(--tarmac-deep);
+  stroke: var(--paint);
+  stroke-width: 3;
+}
+.learn-gate-truth.is-frame {
+  fill: none;
+  stroke-width: 2.5;
+}
+.learn-gate-scalebar {
+  fill: none;
+  stroke: var(--paint);
+  stroke-width: 2;
+}
+
+/* The fix: a disc when accepted, a cross when rejected. */
+.learn-gate-fix {
+  cursor: grab;
+  outline: none;
+}
+.learn-gate-fix:active {
+  cursor: grabbing;
+}
+.learn-gate-hit {
+  fill: transparent;
+}
+.learn-gate-focus {
+  fill: none;
+  stroke: var(--paint);
+  stroke-width: 1.5;
+  stroke-opacity: 0.55;
+}
+.learn-gate-fix:hover .learn-gate-focus {
+  stroke-opacity: 1;
+}
+.learn-gate-fix:focus-visible .learn-gate-focus {
+  stroke-width: 4;
+  stroke-opacity: 1;
+}
+.learn-gate-disc {
+  fill: var(--paint);
+}
+.learn-gate-cross {
+  display: none;
+  stroke: var(--bad);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.learn-gate-fix.is-rejected .learn-gate-disc {
+  r: 13px;
+}
+.learn-gate-fix.is-rejected .learn-gate-cross {
+  display: inline;
+}
+
+/* Readout */
+.learn-gate-readout {
+  display: grid;
+  align-content: start;
+  gap: var(--gap-3);
+}
+.learn-gate-score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--gap-3);
+}
+.learn-gate-name {
+  font-weight: 700;
+}
+.learn-gate-nis {
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.learn-gate-verdict {
+  color: var(--good);
+}
+.learn-gate-verdict::before {
+  content: "\2713\00a0" / "";
+}
+.learn-gate-verdict.is-rejected {
+  color: var(--bad);
+}
+.learn-gate-verdict.is-rejected::before {
+  content: "\2715\00a0" / "";
+}
+.learn-gate-score .learn-gate-verdict {
+  flex-basis: 100%;
+  font-size: var(--step-2);
+}
+.learn-gate-gauge {
+  position: relative;
+  padding-top: 24px;
+}
+.learn-gate-limit {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: var(--step--1);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.learn-gate-bar {
+  position: relative;
+  height: 14px;
+  background: var(--line);
+}
+.learn-gate-over {
+  position: absolute;
+  inset: -5px 0 0;
+  border-left: 2px solid var(--ink);
+  background: linear-gradient(var(--line-strong), var(--line-strong)) 0 5px no-repeat;
+}
+.learn-gate-marker {
+  position: absolute;
+  top: -4px;
+  width: 6px;
+  height: 22px;
+  margin-left: -3px;
+  border: 1px solid var(--paper);
+  background: var(--gated);
+}
+.learn-gate-ticks {
+  position: relative;
+  height: 22px;
+}
+.learn-gate-tick {
+  position: absolute;
+  top: 4px;
+  transform: translateX(-50%);
+  color: var(--ink-2);
+  font-size: 0.75rem;
+}
+.learn-gate-equation {
+  padding-top: var(--gap-3);
+  border-top: 1px solid var(--line);
+  font-size: var(--step--1);
+}
+.learn-gate-formula {
+  font: 600 var(--step-1) / 1.4 var(--mono);
+}
+.learn-gate-formula sup {
+  font-size: 0.7em;
+  line-height: 0;
+}
+.learn-gate-equation dl {
+  margin: var(--gap-2) 0 0;
+}
+.learn-gate-equation dl > div {
+  display: flex;
+  gap: var(--gap-3);
+}
+.learn-gate-equation dt {
+  flex: 0 0 1ch;
+  font-family: var(--mono);
+  font-weight: 700;
+}
+.learn-gate-equation dd {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+/* What really happened */
+.learn-gate-outcome {
+  display: grid;
+  gap: var(--gap-4);
+}
+.learn-gate-punchline {
+  max-width: 30ch;
+  font-size: var(--step-2);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.learn-gate-outcome th,
+.learn-gate-outcome td {
+  padding-inline: var(--gap-2);
+}
+.learn-gate-outcome tbody th {
+  font-weight: 400;
+}
+.learn-gate-source {
+  max-width: 90ch;
+}
+
+@container (min-width: 760px) {
+  .learn-gate-figure {
+    grid-template-columns: minmax(0, 1fr) 280px;
+    gap: var(--gap-5);
+  }
+  .learn-gate-stage {
+    height: clamp(380px, 40cqi, 480px);
+  }
+  .learn-gate-outcome {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+    gap: var(--gap-6);
+    align-items: center;
+  }
+}
+@container (max-width: 420px) {
+  .learn-gate-choice,
+  .learn-gate-buttons .btn {
+    flex: 1 1 auto;
+  }
+  .learn-gate-controls .tag-live {
+    order: -1;
+    margin: 0 auto 0 0;
+  }
+}
