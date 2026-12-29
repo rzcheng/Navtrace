@@ -2,7 +2,7 @@ import { BufferAttribute, BufferGeometry, Color, Mesh, MeshBasicMaterial } from 
 import type { Camera, OrthographicCamera, PerspectiveCamera } from "three";
 
 /** Haze over the distant fields. The ground fades into exactly this color. */
-export const HAZE_COLOR = 0xc5ceb9;
+export const HAZE_COLOR = 0xaab898;
 
 const ZENITH = new Color(0x8fb4d0);
 const HORIZON = new Color(0xdde5e6);

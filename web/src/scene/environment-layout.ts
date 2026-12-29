@@ -13,8 +13,8 @@ export const APRON = { x0: -58, x1: 132, y0: -56, y1: 88, cornerM: 22 } as const
 
 export const MAST = { x: -11, y: 8.5 } as const;
 
-/** One end of the painted 10 m scale bar. */
-export const SCALE_BAR = { x: 22, y: -7.5 } as const;
+/** One end of the painted 10 m scale bar, clear of the default first spike. */
+export const SCALE_BAR = { x: 11, y: -7.5 } as const;
 
 export interface Placement {
   x: number;

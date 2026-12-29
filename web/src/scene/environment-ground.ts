@@ -268,7 +268,7 @@ export function createGround(): { object: Mesh; dispose(): void } {
         float edgePixel = max(fwidth(edge), 1e-4);
 
         float tone = 2.0 * texture2D(uApron, (vWorld - uCenter) / (2.0 * uHalf) + 0.5).r;
-        vec3 tarmac = vec3(0.0385, 0.0405, 0.0455) * (0.32 + 1.5 * fine.r) * tone;
+        vec3 tarmac = vec3(0.058, 0.061, 0.067) * (0.32 + 1.5 * fine.r) * tone;
 
         vec3 turf = mix(vec3(0.115, 0.165, 0.07), vec3(0.27, 0.30, 0.145), 0.5 * fine.g + 0.5 * broad.g);
         // Mown bands that follow the apron, 8 m wide.

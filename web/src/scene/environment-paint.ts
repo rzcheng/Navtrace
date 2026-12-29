@@ -189,9 +189,10 @@ export function createPaint(): { object: Mesh; dispose(): void } {
   draw();
   place();
 
-  // The page font may still be loading; repaint once it is there.
+  // The page font may still be loading; repaint once it is there. No space in
+  // the sample: every subset of the font has one, so all would be fetched.
   let disposed = false;
-  void document.fonts.load(`700 40px ${FONT}`, "START 0123456789").then(
+  void document.fonts.load(`700 40px ${FONT}`, "START0123456789").then(
     (faces) => {
       if (disposed || faces.length === 0) return;
       draw();

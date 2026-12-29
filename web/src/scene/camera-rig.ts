@@ -23,13 +23,18 @@ function openingAngle(lens: Lens): { azimuth: number; polar: number } {
   return { azimuth: (-127 - 24 * tall) * DEGREE, polar: (66 - 14 * tall) * DEGREE };
 }
 const FOCUS_POLAR = 50 * DEGREE;
-const CHASE_POLAR = 64 * DEGREE;
+/** Low enough that the hills and a strip of sky show above the track. */
+const CHASE_POLAR = 75 * DEGREE;
+/** Steeper, to keep the real robot and a lost estimate apart on screen. */
+const CHASE_WIDE_POLAR = 60 * DEGREE;
 const NORTH_UP = -Math.PI / 2;
 
 /** Meters kept in view around the robot by the chase camera. */
 const CHASE_RADIUS_M = 4.2;
 /** Half width of the smoothing window along the followed path, in grid samples. */
 const CHASE_WINDOW = 90;
+/** The chase camera changes from following to framing both over this gap. */
+const CHASE_SPLIT_M = { from: 4, to: 8 };
 
 const SWOOP_S = 0.9;
 /** Time constant that takes the steps out of wheel and key input. */
@@ -101,6 +106,13 @@ function smoothPose(track: Track, timeS: number): { x: number; y: number; yaw: n
   return Number.isFinite(x + y + cos + sin) ? { x: x / weight, y: y / weight, yaw: Math.atan2(sin, cos) } : null;
 }
 
+/** Points to frame, kept until the run or the visible paths change. */
+interface Framing {
+  result: RunResult;
+  visible: AppState["visible"];
+  points: Vec[];
+}
+
 /** Decides where the shared camera is on every frame. */
 export class CameraRig {
   private readonly methods: readonly MethodId[];
@@ -116,7 +128,8 @@ export class CameraRig {
   private soft: Pose | null = null;
   /** A focus the viewer has dismissed by picking another camera. */
   private dismissed: StageFocus | null = null;
-  private bounds: { result: RunResult; visible: AppState["visible"]; points: Vec[] } | null = null;
+  private bounds: Framing | null = null;
+  private opening: Framing | null = null;
 
   constructor(panes: readonly (readonly MethodId[])[], reducedMotion: () => boolean) {
     this.methods = [...new Set(panes.flat())];
@@ -175,7 +188,7 @@ export class CameraRig {
         {
           chase: {
             azimuth: azimuth + (change.turn ?? 0),
-            polar: Math.min(18 * DEGREE, Math.max(-CHASE_POLAR, polar + (change.tilt ?? 0))),
+            polar: Math.min(9 * DEGREE, Math.max(-CHASE_POLAR, polar + (change.tilt ?? 0))),
             zoom: Math.min(2, Math.max(-1, zoom + (change.zoom ?? 0))),
           },
         },
@@ -269,7 +282,7 @@ export class CameraRig {
   }
 
   private poseFor(wanted: Wanted): Pose {
-    const { lens, result, focus, mode } = wanted;
+    const { lens, focus, mode } = wanted;
     const slot = this.slot(wanted);
     if (slot === "chase") return this.chasePose(wanted);
     const own = wanted.own[slot];
@@ -282,7 +295,7 @@ export class CameraRig {
     }
     if (mode === "top") return limitPose(framePoints(this.actionBox(wanted), NORTH_UP, 0, lens), APRON);
     const { azimuth, polar } = openingAngle(lens);
-    return limitPose(framePoints(openingPoints(result), azimuth, polar, lens), APRON);
+    return limitPose(framePoints(this.openingPoints(wanted), azimuth, polar, lens), APRON);
   }
 
   private chasePose({ result, followed, visible, timeS, lens, chase }: Wanted): Pose {
@@ -300,19 +313,30 @@ export class CameraRig {
     const radius = CHASE_RADIUS_M * (1 + Math.min(1.5, gap / 7));
     const distance = radius / Math.min(lens.tanX, lens.tanY);
     const ahead = radius * 0.35;
-    return limitPose(
+    const azimuth = at.yaw + Math.PI + chase.azimuth;
+    const anywhere = { x0: -Infinity, x1: Infinity, y0: -Infinity, y1: Infinity };
+    const close = limitPose(
       {
         x: at.x + ahead * Math.cos(at.yaw),
         y: at.y + ahead * Math.sin(at.yaw),
         h: 0.6,
         logDistance: Math.log(distance) + chase.zoom,
-        azimuth: at.yaw + Math.PI + chase.azimuth,
+        azimuth,
         polar: CHASE_POLAR + chase.polar,
         shiftX: lens.shiftX,
         shiftY: lens.shiftY,
       },
-      { x0: -Infinity, x1: Infinity, y0: -Infinity, y1: Infinity },
+      anywhere,
     );
+    const t = Math.min(1, (gap - CHASE_SPLIT_M.from) / (CHASE_SPLIT_M.to - CHASE_SPLIT_M.from));
+    if (t <= 0 || !inEveryPane) return close;
+    // Far apart, following the estimate would lose the real robot, so keep
+    // both in view.
+    const ends = [...disc(truth.x, truth.y, 3), ...disc(at.x, at.y, 3)];
+    const polar = Math.max(0, CHASE_WIDE_POLAR + chase.polar);
+    const both = framePoints(ends, azimuth, polar, lens);
+    both.logDistance += chase.zoom;
+    return limitPose(addPose(close, subtractPose(both, close), t * t * (3 - 2 * t)), anywhere);
   }
 
   /** Corners of the box around every visible path, over the whole run. */
@@ -325,8 +349,7 @@ export class CameraRig {
       const { px, py } = trackOf(result, id);
       for (let i = 0; i < px.length; i += 10) {
         const [x, y] = [px[i]!, py[i]!];
-        // A run that leaves the track should not shrink everything else.
-        if (!(x > APRON.x0 && x < APRON.x1 && y > APRON.y0 && y < APRON.y1)) continue;
+        if (!onApron(x, y)) continue;
         [x0, x1, y0, y1] = [Math.min(x0, x), Math.max(x1, x), Math.min(y0, y), Math.max(y1, y)];
       }
     }
@@ -341,15 +364,32 @@ export class CameraRig {
     this.bounds = { result, visible, points };
     return points;
   }
+
+  /**
+   * The true path and every filter estimate on show, with room for the robot
+   * and the signs at each end. Dead reckoning may leave the picture: it drifts
+   * in every run, and framing it would shrink everything else.
+   */
+  private openingPoints({ result, visible }: Wanted): readonly Vec[] {
+    if (!result) return TRACK;
+    if (this.opening?.result === result && this.opening.visible === visible) return this.opening.points;
+    const { px, py } = result.recording.truth;
+    const points: Vec[] = [];
+    for (let i = 0; i < px.length; i += 100) points.push([px[i]!, py[i]!, 0]);
+    const last = px.length - 1;
+    points.push(...disc(px[0]!, py[0]!, 3), ...disc(px[last]!, py[last]!, 3), [px[last]!, py[last]!, 6]);
+    for (const id of this.methods) {
+      if (id === "dr" || !visible[id]) continue;
+      const { run } = result.methods[id];
+      for (let i = 0; i < run.px.length; i += 100) {
+        const [x, y] = [run.px[i]!, run.py[i]!];
+        if (onApron(x, y)) points.push(...disc(x, y, 2));
+      }
+    }
+    this.opening = { result, visible, points };
+    return points;
+  }
 }
 
-/** The whole true path, with room for the robot and its label at each end. */
-function openingPoints(result: RunResult | null): readonly Vec[] {
-  if (!result) return TRACK;
-  const { px, py } = result.recording.truth;
-  const points: Vec[] = [];
-  for (let i = 0; i < px.length; i += 100) points.push([px[i]!, py[i]!, 0]);
-  const last = px.length - 1;
-  points.push(...disc(px[0]!, py[0]!, 3), ...disc(px[last]!, py[last]!, 3), [px[last]!, py[last]!, 6]);
-  return points;
-}
+/** A run that leaves the track should not shrink everything else. */
+const onApron = (x: number, y: number) => x > APRON.x0 && x < APRON.x1 && y > APRON.y0 && y < APRON.y1;
