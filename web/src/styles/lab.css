@@ -140,16 +140,81 @@
   border-top: 1px solid var(--line);
 }
 
-.lab-fold {
+.lab-fold,
+.lab-bar,
+.lab-end,
+.lab-stage-tag {
   display: none;
+}
+/* The switch is only a background, which forced colors would remove. */
+@media (forced-colors: active) {
+  .lab-more input {
+    forced-color-adjust: none;
+  }
 }
 
 /* ------------------------------------------------------------------ phone */
 @media (max-width: 759px) {
   /* The panels dissolve, so their parts can follow one tab row. */
   .lab-left,
-  .lab-right {
+  .lab-right,
+  .lab-scroll {
     display: contents;
+  }
+  /*
+   * The legend's parts lie around the track instead of on it: the paths and
+   * the tag in a strip above, the camera and the options in a row below.
+   */
+  .lab-view {
+    display: grid;
+    grid-template:
+      "paths tag" minmax(48px, auto)
+      "stage stage" max(280px, 37dvh)
+      "camera options" 48px / minmax(0, 1fr) auto;
+    align-items: center;
+    height: auto;
+    background: var(--tarmac-deep);
+  }
+  .lab-stage {
+    position: relative;
+    inset: auto;
+    grid-area: stage;
+    align-self: stretch;
+  }
+  .lab-legend,
+  .lab-legend .legend {
+    display: contents;
+  }
+  .lab-legend .legend-paths {
+    grid-area: paths;
+    padding-left: var(--gap-1);
+    /* The panel they were part of set these. */
+    color: var(--paint);
+  }
+  .lab-legend .legend-path {
+    flex: 0 1 60px;
+  }
+  .lab-stage-tag {
+    grid-area: tag;
+    display: block;
+    padding-right: var(--gap-3);
+    line-height: 1;
+  }
+  .lab-legend .legend-cameras {
+    grid-area: camera;
+    justify-self: start;
+    margin-left: var(--gap-2);
+    color: var(--paint);
+  }
+  .lab-legend .legend .legend-expand {
+    grid-area: options;
+    margin-right: var(--gap-1);
+    color: var(--paint);
+  }
+  .lab-legend .legend-more:not([hidden]) {
+    grid-column: 1 / -1;
+    padding: var(--gap-1);
+    color: var(--paint);
   }
   .lab-intro {
     order: 1;
@@ -200,6 +265,8 @@
   .lab {
     --lab-left-width: 300px;
     --lab-right-width: 352px;
+    /* As tall as the row of tabs on the other side. */
+    --lab-bar: calc(var(--target) + 1px);
     /* How far each open panel reaches over the stage. */
     --lab-left: 0px;
     --lab-right: 0px;
@@ -227,6 +294,7 @@
   }
 
   .lab-panel {
+    position: relative;
     z-index: 2;
     align-self: start;
     display: flex;
@@ -240,6 +308,12 @@
   .lab-panel > * {
     flex: none;
   }
+  .lab-panel > .lab-scroll {
+    flex: 0 1 auto;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
   .lab-left {
     justify-self: start;
     width: var(--lab-left-width);
@@ -248,15 +322,47 @@
     justify-self: end;
     width: var(--lab-right-width);
   }
-  .lab-controls-body,
-  .lab-tabpanel {
-    flex: 0 1 auto;
-    overflow: hidden auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
-  }
   .lab-intro {
     border-bottom: 1px solid var(--line);
+  }
+  .lab-bar {
+    position: absolute;
+    z-index: 3;
+    inset: 0 0 auto;
+    display: flex;
+    align-items: center;
+    height: var(--lab-bar);
+    padding: 2px var(--gap-4) 0;
+    border-bottom: 1px solid var(--line);
+    background: var(--paper);
+    font-weight: 700;
+    visibility: hidden;
+  }
+  [data-scrolled] > .lab-bar {
+    visibility: visible;
+  }
+  .lab-left > .lab-scroll {
+    scroll-padding-top: var(--lab-bar);
+  }
+  .lab-left .controls-tabs {
+    top: var(--lab-bar);
+  }
+  .lab-end {
+    display: block;
+    height: 1px;
+  }
+  .lab-right::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 14px;
+    background: linear-gradient(transparent, color-mix(in srgb, var(--ink) 16%, transparent));
+    opacity: 0;
+    transition: opacity 120ms;
+    pointer-events: none;
+  }
+  .lab-right[data-more]::after {
+    opacity: 1;
   }
   /* Folded away, only the heading stays for screen readers. */
   .lab:not([data-left]) .lab-left {
@@ -346,6 +452,13 @@
   .lab {
     --lab-left-width: 340px;
     --lab-right-width: 460px;
+  }
+}
+
+/* Three charts fit whole in a common 900px window. */
+@media (min-width: 960px) and (max-height: 960px) {
+  .lab-chart {
+    padding-block: 7px 6px;
   }
 }
 

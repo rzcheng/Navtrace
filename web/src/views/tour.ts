@@ -2,7 +2,7 @@ import "../styles/tour.css";
 import { mountChart } from "../charts/charts.ts";
 import type { App, Mounted } from "../core/app.ts";
 import { DEFAULT_SPEC, M2_SEEDS, PRESETS } from "../core/config.ts";
-import { METHODS } from "../core/contract.ts";
+import { GPS_STATUS, METHODS } from "../core/contract.ts";
 import type { AppState, PathId, RunResult, ScenarioSpec } from "../core/contract.ts";
 import { isM2Recording, matchingPreset } from "../core/scenario.ts";
 import { M2_FAILURE, docUrl } from "../data/published.ts";
@@ -19,10 +19,11 @@ import {
   verdictAt,
 } from "../data/tour.ts";
 import { createStage } from "../scene/stage.ts";
-import { el } from "../ui/dom.ts";
+import { el, svg } from "../ui/dom.ts";
 import { IDENTITY } from "../ui/identity.ts";
 import { pathKey } from "../ui/readouts.ts";
 import { mountTimeline } from "../ui/timeline.ts";
+import { isOpening } from "./opening.ts";
 
 /** Everything the tour changes and puts back when the visitor leaves. */
 type Saved = Pick<
@@ -50,6 +51,51 @@ const isTourRun = (spec: ScenarioSpec, seed: number) =>
   isM2Recording(spec, DEFAULT_SPEC, PRESETS, M2_SEEDS) &&
   matchingPreset(spec, PRESETS)?.id === TOUR_PRESET;
 
+type Mark = "used" | "rejected" | "lost" | "shifted";
+const MARKS: Record<Mark, { name: string; short: string }> = {
+  used: { name: "Fix used", short: "Used" },
+  rejected: { name: "Fix rejected", short: "Rejected" },
+  lost: { name: "Fix lost in the outage", short: "Lost" },
+  shifted: { name: "Shifted fix, arrow points to where it should be", short: "Shifted, arrow to true spot" },
+};
+
+/** Kinds of GPS marks that a step adds to the track. A step that stands still at the end shows them all. */
+function marksIn({ recording, methods }: RunResult, { fromS, toS, followed = "gated" }: TourStep): Mark[] {
+  const fromUs = fromS === toS ? 0 : fromS * 1e6;
+  const within = (tUs: number) => tUs >= fromUs && tUs <= toS * 1e6;
+  const { gps } = methods[followed].run;
+  const decided = (status: number) => gps.tUs.some((tUs, i) => within(tUs) && gps.status[i] === status);
+  const has = (kind: string) => recording.fixes.some((fix) => fix.kind === kind && within(fix.tUs));
+  const present: Record<Mark, boolean> = {
+    used: decided(GPS_STATUS.ACCEPTED),
+    rejected: decided(GPS_STATUS.REJECTED),
+    lost: has("removed"),
+    shifted: has("offset"),
+  };
+  return (Object.keys(MARKS) as Mark[]).filter((id) => present[id]);
+}
+
+/** The same shapes as on the track. */
+function markKey(id: Mark): SVGElement {
+  const wide = id === "shifted" ? 26 : 16;
+  return svg(
+    "svg",
+    { class: `tour-mark tour-mark-${id}`, viewBox: `0 0 ${wide} 16`, width: wide, height: 16, "aria-hidden": "true" },
+    id === "rejected" ? svg("path", { d: "M3 3 13 13M13 3 3 13" }) : svg("circle", { cx: 8, cy: 8, r: 5.5 }),
+    (id === "used" || id === "shifted") && svg("circle", { class: "tour-mark-dot", cx: 8, cy: 8, r: 2 }),
+    id === "shifted" && svg("path", { class: "tour-mark-arrow", d: "M15.5 8H20M20 4.5 25 8 20 11.5Z" }),
+  );
+}
+
+const keyItem = (picture: SVGElement, name: string, short: string) =>
+  el(
+    "li",
+    {},
+    picture as unknown as Node,
+    el("span", { class: "tour-long" }, name),
+    el("span", { class: "tour-short", "aria-hidden": "true" }, short),
+  );
+
 /** Guided walk through the M2 failure in which the gate rejects good GPS. */
 export function mountTour(root: HTMLElement, app: App): Mounted {
   const { store } = app;
@@ -71,7 +117,7 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
   // ---------------------------------------------------------------- layout
 
   const stage = el("div", { class: "tour-stage" });
-  const key = el("ul", { class: "tour-key", "aria-label": "Paths shown" });
+  const key = el("ul", { class: "tour-key", "aria-label": "What the track shows" });
   const view = el("div", { class: "tour-view" }, key, stage);
 
   const place = el("button", {
@@ -143,19 +189,7 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
     note.hidden = !remark;
     note.textContent = remark ?? "";
 
-    const shown = PATHS.filter((id) => paths.includes(id));
-    key.dataset.count = String(shown.length);
-    key.replaceChildren(
-      ...shown.map((id) =>
-        el(
-          "li",
-          {},
-          pathKey(id, IDENTITY[id].onTarmac),
-          el("span", { class: "tour-long" }, IDENTITY[id].name),
-          el("span", { class: "tour-short", "aria-hidden": "true" }, IDENTITY[id].short),
-        ),
-      ),
-    );
+    showKey();
     // The same chart stays in place from step to step, so it does not flicker.
     const id = wanted ? `${wanted.id} ${wanted.methods.join()}` : "";
     if (id !== chartKey) {
@@ -189,6 +223,18 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
     startWhenReady = true;
     startStep();
     readFigures();
+  }
+
+  /** Names the lines on the track, and the marks that this step adds to it. */
+  function showKey(): void {
+    const shown = PATHS.filter((id) => step().paths.includes(id));
+    const found = run();
+    const marks = found ? marksIn(found, step()) : [];
+    key.dataset.count = String(shown.length);
+    key.replaceChildren(
+      ...shown.map((id) => keyItem(pathKey(id, IDENTITY[id].onTarmac), IDENTITY[id].name, IDENTITY[id].short)),
+      ...marks.map((id) => keyItem(markKey(id), MARKS[id].name, MARKS[id].short)),
+    );
   }
 
   /** Moves to a step. Focus stays on the button used, unless it is now switched off. */
@@ -447,6 +493,7 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
     store.watch(
       (s) => run(s) !== null,
       (ready) => {
+        showKey();
         replay.disabled = !ready;
         openLab.disabled = !ready;
         provenance.replaceChildren(
@@ -508,6 +555,11 @@ export function mountTour(root: HTMLElement, app: App): Mounted {
       const { ekf, gated } = store.get().visible;
       const visible = { ...look.visible, truth: true, ekf: ekf || look.visible.ekf, gated: gated || look.visible.gated };
       store.set({ ...look, visible, camera: "chase", followed: step().followed ?? "gated", focus: null });
+      return;
+    }
+    // With no recording of the visitor's own to return to, Compare goes on from here.
+    if (store.get().view === "compare" && isOpening(own) && run()) {
+      store.set({ ...look, focus: null, playing: false });
       return;
     }
     const intact = was === "ready" && before?.recording.spec === own;

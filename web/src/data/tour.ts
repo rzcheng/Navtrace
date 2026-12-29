@@ -240,6 +240,7 @@ export const MAIN_TRACK: TourTrack = {
       id: "start",
       heading: "It starts with only two seconds of GPS",
       text:
+        "The magenta robot is where the gated EKF thinks it is. An EKF (extended Kalman filter) blends the sensors into one estimate, and the gate is a check that throws away GPS fixes that look too unlikely. " +
         "GPS gives a position five times a second, and the filter combines it with wheel speed and a gyro that measures turning. After 2 s GPS stops. " +
         "The position is known by then, but the heading and the gyro\u2019s bias, a small constant error in its reading, are still uncertain. " +
         "The bias uncertainty was set to 0.03 rad/s at the start and has barely moved.",
@@ -340,7 +341,8 @@ export const MAIN_TRACK: TourTrack = {
       text:
         "At 40 s GPS returns, shifted by (6,\u00a0\u22124)\u00a0m in the simulator. The filter is not told. " +
         "The gate scores each fix with NIS: its squared distance from the prediction, relative to the spread the filter expects. " +
-        "That spread is now so wide along one axis that a distant fix scores low and gets in.",
+        "That spread is now so wide along one axis that a distant fix scores low and gets in. " +
+        "A fix that scores above the limit is thrown away.",
       facts: [cite(PROTOCOL, FAULTS, "40"), cite(PROTOCOL, FAULTS, "6"), cite(PROTOCOL, FAULTS, "-4")],
       fromS: 39,
       toS: 40,
@@ -374,7 +376,9 @@ export const MAIN_TRACK: TourTrack = {
           read: spread(1),
         },
       ],
-      note: "Spread is the variance the filter expects of a fix around its prediction (the matrix S).",
+      note:
+        "If the filter\u2019s model and uncertainty were right, 99 in 100 good fixes would score below the limit. That is a design value, not a measured rate. " +
+        "Spread is the variance the filter expects of a fix around its prediction (the matrix S).",
       chart: { id: "nis", methods: ["gated"] },
     },
     {
@@ -660,9 +664,9 @@ export const SIDE_TRACK: TourTrack = {
       heading: "The same lockout by a different route",
       text:
         "Here the gate kept every shifted fix out, and still never let good GPS back in. So accepting a bad fix is one route to this failure, not the only one. " +
-        "The M3 study also saw runs fail to recover with no GPS fault at all. " +
+        "In the M3 study, three of ten gated runs also failed to recover after an outage where GPS came back clean, with no shift. " +
         "The gated EKF ends this recording with the largest error of the three seeds.",
-      facts: [cite(M3, "three runs miss the dwell entirely, without any injected GPS fault.", "without")],
+      facts: [cite(M3, "| Weak-start clean return | 3.475 [2.066,5.600] | 3.786 [2.061,17.068] | 10 / 7 |", "7")],
       fromS: 45,
       toS: 60,
       speed: 2,

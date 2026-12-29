@@ -3,10 +3,11 @@ import "../styles/compare.css";
 import { mountChart } from "../charts/charts.ts";
 import { outsideClaim } from "../charts/model.ts";
 import type { App, Mounted } from "../core/app.ts";
-import { DEFAULT_SPEC, M2_SEEDS, PRESETS, SETTLING } from "../core/config.ts";
+import { DEFAULT_SPEC, M2_SEEDS, PRESETS, SETTLING, publishedStudy } from "../core/config.ts";
 import type { CameraMode, MethodId, MethodResult, Preset, RunResult, ScenarioSpec } from "../core/contract.ts";
 import { GPS_STATUS, GRID_SIZE, METHODS } from "../core/contract.ts";
-import { isM2Recording, matchingPreset, withPreset } from "../core/scenario.ts";
+import { matchingPreset, withPreset } from "../core/scenario.ts";
+import type { DocName } from "../data/published.ts";
 import { M2_RMSE, docUrl, shown } from "../data/published.ts";
 import { nearestDecisionIndex, positionSettling } from "../metrics/metrics.ts";
 import { createStage, layoutPanes } from "../scene/stage.ts";
@@ -17,12 +18,20 @@ import { degrees, fixed, meters } from "../ui/format.ts";
 import { IDENTITY } from "../ui/identity.ts";
 import { pathKey } from "../ui/readouts.ts";
 import { mountTimeline } from "../ui/timeline.ts";
+import { EXAMPLE, openExample } from "./opening.ts";
 
 /** Below this there is room for two panes, one above the other. */
 const PHONE = "(max-width: 719px)";
 /** At most about 15 updates a second, which is as fast as digits can be read. */
 const UPDATE_MS = 66;
 const NOISE_KEYS = ["gpsNoiseStdM", "wheelNoiseStdMps", "gyroNoiseStdRadps", "gyroBiasRadps"] as const;
+/** Two EKFs that never come further apart than this look the same on the track. */
+const ALIKE_M = 1;
+/** Cases in which the gate has opposite effects in the M2 study. Each points to the other. */
+const COUNTERPART: Record<string, { id: string; timeS: number }> = {
+  dropout_offset: { id: "offset", timeS: 38 },
+  offset: { id: EXAMPLE.preset, timeS: EXAMPLE.timeS },
+};
 /** Short names, because each pane carries its full name right below. */
 const PAIRS: readonly { ids: readonly [MethodId, MethodId]; name: string }[] = [
   { ids: ["ekf", "gated"], name: "Basic and gated" },
@@ -56,6 +65,15 @@ export function describeRun(result: RunResult): string {
   return `In this run the gate rejected ${faultRejected} of ${fixes(faulty, "faulty")} and ${cleanRejected} of ${clean} clean ${clean === 1 ? "one" : "ones"}.`;
 }
 
+/** Largest distance between the two EKFs at any moment of a run, in meters. */
+function widestGap({ methods: { ekf, gated } }: RunResult): number {
+  let widest = 0;
+  for (let i = 0; i < GRID_SIZE; i++) {
+    widest = Math.max(widest, Math.hypot(ekf.run.px[i]! - gated.run.px[i]!, ekf.run.py[i]! - gated.run.py[i]!));
+  }
+  return widest;
+}
+
 /** Running totals of accepted and rejected fixes, one entry per decision. */
 function runningCounts({ run }: MethodResult): { accepted: Uint32Array; rejected: Uint32Array } {
   const accepted = new Uint32Array(run.gps.count);
@@ -82,6 +100,9 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
   const parts: Mounted[] = [];
   const phone = window.matchMedia(PHONE);
 
+  // Nothing has been chosen yet, so open where the estimates visibly differ.
+  if (store.get().spec === DEFAULT_SPEC) openExample(app);
+
   // Every pane needs its own path, whatever was hidden in the lab. The shared
   // camera follows the real robot, the one thing that all panes have.
   const before = store.get();
@@ -91,6 +112,11 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
   // ------------------------------------------------------ scenario and seed
 
   const choose = (preset: Preset) => app.setSpec(withPreset(store.get().spec, preset));
+  const showCase = (id: string, timeS: number) => {
+    app.pause();
+    choose(app.presetById(id));
+    app.seek(timeS);
+  };
   const scenarioButtons = PRESETS.map((preset) =>
     el("button", { class: "btn", type: "button", onclick: () => choose(preset) }, preset.label),
   );
@@ -490,7 +516,7 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
         rerunText.textContent = preset
           ? "Rerun a study seed. It reproduces a published recording and adds no new evidence."
           : "The M2 study never ran these faults. Pick one of the five scenarios above to rerun a study seed.";
-        const published = isM2Recording(spec, DEFAULT_SPEC, PRESETS, M2_SEEDS);
+        const published = publishedStudy(spec)?.name === "M2";
         seedButtons.forEach((button, i) => {
           button.disabled = preset === null;
           button.setAttribute("aria-pressed", String(published && M2_SEEDS[i] === spec.seed));
@@ -508,7 +534,7 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
         outside = Object.fromEntries(METHODS.map((id) => [id, outsideClaim(result.recording.truth, result.methods[id].run)]));
         sentence.textContent = describeRun(result);
         liveCaption.textContent = `${preset?.label ?? "Your own faults"}, seed ${spec.seed}`;
-        renderNote(spec);
+        renderNote(result, preset);
         renderLiveTable(result, preset);
         renderPublished(result, preset);
       },
@@ -522,24 +548,41 @@ export function mountCompare(root: HTMLElement, app: App): Mounted {
   );
   renderNow();
 
-  /** Says when a run differs from the study, or repeats one of its recordings. */
-  function renderNote(spec: ScenarioSpec): void {
+  /**
+   * Says when a run differs from the study or repeats a published recording,
+   * and where to look next if this case alone would mislead.
+   */
+  function renderNote(result: RunResult, preset: Preset | null): void {
+    const { spec } = result.recording;
+    const study = publishedStudy(spec);
     const parts: (Node | string)[] = [];
+    const link = (text: string, onclick: () => void) => el("button", { class: "compare-link", type: "button", onclick }, text);
     if (!hasStandardNoise(spec)) {
       parts.push(
         "The sensor noise or gyro bias was changed in the lab, so this run does not use the study's settings. ",
-        el(
-          "button",
-          {
-            class: "compare-link",
-            type: "button",
-            onclick: () => app.setSpec(Object.fromEntries(NOISE_KEYS.map((key) => [key, DEFAULT_SPEC[key]]))),
-          },
-          "Use the study's settings",
-        ),
+        link("Use the study's settings", () => app.setSpec(Object.fromEntries(NOISE_KEYS.map((key) => [key, DEFAULT_SPEC[key]])))),
+        ". ",
       );
-    } else if (isM2Recording(spec, DEFAULT_SPEC, PRESETS, M2_SEEDS)) {
-      parts.push("Same recording as in the published M2 study. It is a reproduction, not new evidence.");
+    } else if (study) {
+      parts.push(
+        `Same recording as in the published ${study.name} study (`,
+        el("a", { href: docUrl(study.report as DocName), target: "_blank", rel: "noopener" }, `docs/${study.report}`),
+        "). It is a reproduction, not new evidence. ",
+      );
+    }
+    const gapM = widestGap(result);
+    const other = preset && COUNTERPART[preset.id];
+    if (gapM < ALIKE_M) {
+      parts.push(
+        `The two EKFs are never more than ${meters(Math.ceil(gapM * 100) / 100)} apart in this run. `,
+        link("Show a case where they differ", () => showCase(EXAMPLE.preset, EXAMPLE.timeS)),
+      );
+    } else if (other) {
+      parts.push(
+        "One case does not settle whether a gate helps. Compare it with ",
+        link(app.presetById(other.id).label, () => showCase(other.id, other.timeS)),
+        ".",
+      );
     }
     note.hidden = parts.length === 0;
     note.replaceChildren(...parts);

@@ -67,3 +67,44 @@ test("leaving compare gives back the lab's own view settings", async ({ lab, pag
   await expect.poll(async () => (await lab.state()).visible).toEqual(visible);
   expect((await lab.state()).followed).toBe(followed);
 });
+
+test("opened first, compare starts where the filters differ", async ({ lab, page }) => {
+  await lab.open("compare");
+  await lab.settled();
+  const { timeS, playing, view } = await lab.state();
+  expect({ timeS, playing, view }).toEqual({ timeS: 46, playing: false, view: "compare" });
+  await expect(page.getByRole("group", { name: "Scenario" }).getByRole("button", { name: "Early dropout" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // The way on is the case in which the gate has the opposite effect.
+  await page.getByRole("button", { name: "Sustained GPS offset" }).last().click();
+  await lab.settled();
+  await expect(page.getByRole("button", { name: "Early dropout + offset return" }).last()).toBeVisible();
+});
+
+test("compare names the study whose recording it repeats", async ({ lab, page }) => {
+  await lab.open("compare");
+  const note = page.locator(".compare-note");
+  await lab.preset("dropout", 81001);
+  await expect(note).toContainText("published M3 study");
+  await expect(note.getByRole("link")).toHaveAttribute("href", /\/docs\/m3_results\.md$/);
+  await lab.preset("spikes", 81001);
+  await expect(note).not.toContainText("study");
+});
+
+test("compare keeps the tour's moment, but not over the visitor's own run", async ({ lab, page }) => {
+  await lab.open("tour");
+  await lab.settled();
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await nav.getByRole("link", { name: "Compare" }).click();
+  await expect.poll(async () => (await lab.state()).view).toBe("compare");
+  expect((await lab.spec()).seed).toBe(70002);
+
+  await lab.preset("spikes");
+  const own = await lab.spec();
+  await nav.getByRole("link", { name: "Guided tour" }).click();
+  await expect.poll(async () => (await lab.spec()).seed).toBe(70002);
+  await nav.getByRole("link", { name: "Compare" }).click();
+  await expect.poll(() => lab.spec()).toEqual(own);
+});

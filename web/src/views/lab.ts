@@ -11,6 +11,7 @@ import { el, svg } from "../ui/dom.ts";
 import { mountLegend } from "../ui/legend.ts";
 import { mountReadouts } from "../ui/readouts.ts";
 import { mountTimeline } from "../ui/timeline.ts";
+import { OPENING_PRESET, markOpening } from "./opening.ts";
 
 /** Below this the page scrolls and one tab row switches all three panels. */
 const PHONE = "(max-width: 759px)";
@@ -73,7 +74,7 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
     if (outage) app.seek(outage.startUs / 1e6 - LEAD_IN_S);
     else {
       // Only the outage is new: noise, seed and offsets stay as they are set.
-      app.setSpec({ outages: app.presetById("dropout").outages });
+      app.setSpec({ outages: app.presetById(OPENING_PRESET).outages });
       app.seek(0);
     }
     app.play();
@@ -90,11 +91,13 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
 
   const controls = el("div", { class: "lab-controls-body" });
   const hideControls = panelButton("left", "Controls");
+  const leftScroll = el("div", { class: "lab-scroll" }, intro, controls);
   const left = el(
     "section",
     { class: "lab-panel lab-left", id: "lab-left", "aria-label": "Controls" },
-    intro,
-    controls,
+    leftScroll,
+    // Once the heading has scrolled away, this keeps the fold button clear of what follows.
+    el("div", { class: "lab-bar", "aria-hidden": "true" }, "Controls"),
   );
 
   const chartsPanel = el("div", { class: "lab-tabpanel lab-charts" });
@@ -112,24 +115,27 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
   const liveTag = el("span", { class: "tag-live" }, "Live demo");
   const tabRow = el("div", { class: "lab-tabs" }, tablist, liveTag);
   const hideResults = panelButton("right", "Charts");
+  const resultsEnd = el("div", { class: "lab-end", "aria-hidden": "true" });
+  const rightScroll = el("div", { class: "lab-scroll" }, chartsPanel, numbersPanel, resultsEnd);
   const right = el(
     "section",
     { class: "lab-panel lab-right", id: "lab-right", "aria-label": "Charts and numbers" },
     tabRow,
-    chartsPanel,
-    numbersPanel,
+    rightScroll,
   );
 
   // ---------------------------------------------------------------- stage
 
   const legend = el("div", { class: "lab-legend" });
+  /** Phones only. Elsewhere the credit line and the results carry the tag. */
+  const stageTag = el("p", { class: "lab-stage-tag" }, el("span", { class: "tag-live" }, "Live demo"));
   const credit = el("p", { class: "lab-credit" });
   const stage = el("div", { class: "lab-stage" });
   const timeline = el("div", { class: "lab-timeline" });
   const lab = el(
     "div",
     { class: "lab" },
-    el("div", { class: "lab-view" }, stage, legend),
+    el("div", { class: "lab-view" }, stage, legend, stageTag),
     timeline,
     // Each fold button comes just before its panel, as it does on screen.
     hideControls,
@@ -212,15 +218,25 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
     const free = frame.width - covers.left - covers.right;
     const strip = legend.getBoundingClientRect();
     if (legend.querySelector("[data-layout=closed]") || stripPx === 0) stripPx = strip.height;
-    const top = free < LEGEND_CLEAR_PX ? strip.top - frame.top + Math.min(stripPx, strip.height) : 0;
+    // On a phone the legend has rows of its own above and below the track.
+    const top = free < LEGEND_CLEAR_PX && !phone.matches ? strip.top - frame.top + Math.min(stripPx, strip.height) : 0;
     for (const [side, size] of Object.entries({ ...covers, top })) {
       stage.style.setProperty(`--stage-inset-${side}`, `${Math.max(0, Math.round(size))}px`);
     }
   }
+  const onLeftScroll = () => left.toggleAttribute("data-scrolled", leftScroll.scrollTop > 8);
+  leftScroll.addEventListener("scroll", onLeftScroll, { passive: true });
+  // A shadow along the bottom edge says that there are more charts below.
+  const more = new IntersectionObserver(([entry]) => right.toggleAttribute("data-more", !entry!.isIntersecting), {
+    root: rightScroll,
+  });
+  more.observe(resultsEnd);
+
   const sizes = new ResizeObserver(measure);
   for (const node of [stage, left, right, credit, legend]) sizes.observe(node);
 
   function select(id: TabId, focus = false): void {
+    if (id !== tab) rightScroll.scrollTop = 0;
     tab = id;
     render();
     if (focus) tabs.find((node) => node.dataset.tab === id)?.focus();
@@ -299,7 +315,8 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
   }
 
   function openFirstRun(): void {
-    app.loadPreset(app.presetById("dropout"), DEVELOPMENT_SEED);
+    app.loadPreset(app.presetById(OPENING_PRESET), DEVELOPMENT_SEED);
+    markOpening(app);
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     openCloseUp();
     const { spec } = store.get();
@@ -362,6 +379,7 @@ export function mountLab(root: HTMLElement, app: App): Mounted {
     destroy() {
       for (const stop of stops) stop();
       sizes.disconnect();
+      more.disconnect();
       for (const part of parts) part.destroy();
       charts?.destroy();
       numbers?.destroy();

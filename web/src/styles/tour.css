@@ -49,7 +49,36 @@
   gap: var(--gap-2);
 }
 .tour-key svg {
+  flex: none;
   margin-top: -2px;
+}
+.tour-mark {
+  fill: none;
+  stroke: #d3d6da;
+  stroke-width: 2;
+}
+.tour-mark-rejected {
+  stroke: #ff5c50;
+  stroke-width: 3;
+}
+.tour-mark-lost {
+  stroke-dasharray: 5.6 3.04;
+  stroke-dashoffset: -1.5;
+}
+.tour-mark-dot {
+  fill: #d3d6da;
+  stroke: none;
+}
+.tour-mark-arrow {
+  fill: var(--paint);
+  stroke: var(--paint);
+  stroke-width: 1.5;
+}
+/* Its lines are drawn for the dark ground, which forced colors would remove. */
+@media (forced-colors: active) {
+  .tour-key {
+    forced-color-adjust: none;
+  }
 }
 
 /* -------------------------------------------------------------------- card */
@@ -336,6 +365,7 @@
   /* A strip of its own above the track, where it hides no sign. */
   .tour-key {
     position: static;
+    gap: 4px var(--gap-3);
     border-radius: 0;
   }
   /* A bottom sheet: it slides over the pinned stage as the page scrolls. */
@@ -368,14 +398,14 @@
   }
 }
 @media (max-width: 560px) {
-  .tour-key[data-count="4"] .tour-long {
+  .tour-key:is([data-count="4"], :has(.tour-mark)) .tour-long {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .tour-key[data-count="4"] .tour-short {
+  .tour-key:is([data-count="4"], :has(.tour-mark)) .tour-short {
     display: inline;
   }
   .tour-heading {
@@ -404,6 +434,10 @@
   .tour-stage {
     --stage-inset-right: 496px;
     --stage-inset-top: 48px;
+  }
+  .tour-key {
+    /* Stops clear of the card. */
+    max-width: calc(100% - var(--tour-card) - 3 * var(--gap-4));
   }
   .tour-card {
     grid-area: 1 / 2;
