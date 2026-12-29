@@ -1,0 +1,345 @@
+/*
+ * The lab view. Phones and small tablets stack and scroll. From 960px the
+ * stage fills the window and the panels stand on it like signs by the track.
+ */
+.lab {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  background: var(--paper);
+}
+.lab [hidden] {
+  display: none;
+}
+
+.lab-view {
+  position: relative;
+  height: max(300px, 45dvh);
+  background: var(--tarmac);
+}
+.lab-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+/* The robot starts low on the left and drives right, so this corner is free. */
+.lab-legend {
+  position: absolute;
+  top: var(--gap-2);
+  left: var(--gap-2);
+  max-width: calc(100% - 2 * var(--gap-2));
+  max-height: calc(100% - 2 * var(--gap-2));
+  border-radius: var(--radius);
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
+.lab-timeline {
+  border-bottom: 1px solid var(--line);
+}
+
+.lab-title {
+  font-size: var(--step-2);
+  line-height: 1.15;
+}
+.lab-intro {
+  display: grid;
+  gap: var(--gap-2);
+  padding: var(--gap-4);
+}
+.lab-action {
+  justify-self: start;
+  margin-top: var(--gap-1);
+}
+
+.lab-credit {
+  max-width: none;
+  padding: 0 var(--gap-4) var(--gap-4);
+  color: var(--ink-2);
+  font-size: var(--step--1);
+  line-height: 1.45;
+}
+.lab-credit .tag-live {
+  margin-right: var(--gap-2);
+}
+
+/* ------------------------------------------------------------------- tabs */
+.lab-tabs {
+  display: flex;
+  gap: var(--gap-3);
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+.lab-tab {
+  position: relative;
+  min-width: var(--target);
+  min-height: var(--target);
+  padding: 2px 6px 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: 700 var(--step-0) / 1 var(--font);
+  cursor: pointer;
+}
+.lab-tab:hover,
+.lab-tab[aria-selected="true"] {
+  color: var(--ink);
+}
+.lab-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 6px -1px;
+  height: 4px;
+  background: var(--ink);
+}
+.lab-tab:focus-visible {
+  outline-offset: -3px;
+}
+
+/* ----------------------------------------------------------------- charts */
+.lab-chart-list {
+  display: grid;
+}
+.lab-chart {
+  padding: var(--gap-3) var(--gap-4);
+  border-bottom: 1px solid var(--line);
+}
+.lab-more {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-3);
+  min-height: 48px;
+  padding: 0 var(--gap-4);
+  font-weight: 600;
+  cursor: pointer;
+}
+.lab-more input {
+  flex: none;
+  appearance: none;
+  width: 40px;
+  height: 24px;
+  margin: 0;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: radial-gradient(circle at 10px 50%, var(--ink) 6px, transparent 6.5px) var(--paper);
+  cursor: pointer;
+}
+.lab-more input:checked {
+  background: radial-gradient(circle at 26px 50%, var(--paper) 6px, transparent 6.5px) var(--ink);
+}
+#lab-more-charts:not(:empty) {
+  border-top: 1px solid var(--line);
+}
+
+.lab-fold {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ phone */
+@media (max-width: 759px) {
+  /* The panels dissolve, so their parts can follow one tab row. */
+  .lab-left,
+  .lab-right {
+    display: contents;
+  }
+  .lab-intro {
+    order: 1;
+  }
+  .lab-credit {
+    order: 2;
+  }
+  .lab-tabs {
+    order: 3;
+    position: sticky;
+    z-index: 5;
+    top: var(--shell-h);
+    border-top: 1px solid var(--line);
+  }
+  .lab-tabpanel,
+  .lab-controls-body {
+    order: 4;
+    min-height: 60dvh;
+  }
+}
+
+/* ----------------------------------------------------------- small tablet */
+@media (min-width: 760px) and (max-width: 959px) {
+  .lab {
+    grid-template-columns: 340px minmax(0, 1fr);
+  }
+  .lab-view,
+  .lab-timeline,
+  .lab-credit {
+    grid-column: 1 / -1;
+  }
+  .lab-credit {
+    order: -1;
+    padding-top: var(--gap-3);
+    border-bottom: 1px solid var(--line);
+  }
+  .lab-view,
+  .lab-timeline {
+    order: -2;
+  }
+  .lab-left {
+    border-right: 1px solid var(--line);
+  }
+}
+
+/* ----------------------------------------------------------------- docked */
+@media (min-width: 960px) {
+  .lab {
+    --lab-left-width: 300px;
+    --lab-right-width: 352px;
+    /* How far each open panel reaches over the stage. */
+    --lab-left: 0px;
+    --lab-right: 0px;
+    grid-template-rows: minmax(0, 1fr) auto;
+    align-content: stretch;
+    height: 100%;
+    background: var(--tarmac);
+  }
+  .lab[data-left] {
+    --lab-left: calc(var(--lab-left-width) + var(--gap-3));
+  }
+  .lab[data-right] {
+    --lab-right: calc(var(--lab-right-width) + var(--gap-3));
+  }
+  .lab > * {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .lab-view {
+    height: auto;
+  }
+  .lab .lab-timeline {
+    grid-row: 2;
+    border: 0;
+  }
+
+  .lab-panel {
+    z-index: 2;
+    align-self: start;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100% - 2 * var(--gap-3));
+    margin: var(--gap-3);
+    border-radius: var(--radius);
+    background: var(--paper);
+    overflow: hidden;
+  }
+  .lab-panel > * {
+    flex: none;
+  }
+  .lab-left {
+    justify-self: start;
+    width: var(--lab-left-width);
+  }
+  .lab-right {
+    justify-self: end;
+    width: var(--lab-right-width);
+  }
+  .lab-controls-body,
+  .lab-tabpanel {
+    flex: 0 1 auto;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .lab-intro {
+    border-bottom: 1px solid var(--line);
+  }
+  /* Folded away, only the heading stays for screen readers. */
+  .lab:not([data-left]) .lab-left {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    clip-path: inset(50%);
+  }
+
+  .lab-fold {
+    z-index: 3;
+    align-self: start;
+    display: inline-flex;
+    margin: var(--gap-3);
+    padding: 0 var(--gap-3);
+    border-color: transparent;
+  }
+  .lab-fold svg {
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.4;
+  }
+  .lab-fold-left {
+    justify-self: start;
+  }
+  .lab-fold-right {
+    justify-self: end;
+    flex-direction: row-reverse;
+  }
+  .lab-fold[aria-expanded="false"] svg {
+    transform: scaleX(-1);
+  }
+  .lab-fold[aria-expanded="true"] {
+    width: var(--target);
+    padding: 0;
+  }
+  .lab-fold[aria-expanded="true"] .lab-fold-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .lab-fold-left[aria-expanded="true"] {
+    margin-left: calc(var(--lab-left) - var(--target));
+  }
+  .lab-title {
+    padding-right: 28px;
+  }
+
+  .lab-legend {
+    top: var(--gap-3);
+    left: calc(var(--lab-left) + var(--gap-3));
+    max-height: calc(100% - 120px);
+  }
+  .lab:not([data-left]) .lab-legend {
+    top: calc(var(--target) + 2 * var(--gap-3));
+  }
+
+  .lab-credit {
+    z-index: 1;
+    align-self: end;
+    justify-self: center;
+    margin: var(--gap-3) calc(var(--lab-right) + var(--gap-3)) var(--gap-3) calc(var(--lab-left) + var(--gap-3));
+    padding: var(--gap-2) var(--gap-3);
+    border-radius: var(--radius);
+    background: var(--tarmac-deep);
+    color: var(--on-tarmac-2);
+  }
+  .lab-credit a {
+    color: var(--paint);
+  }
+  .lab-credit a:focus-visible {
+    outline-color: var(--signal);
+  }
+}
+
+@media (min-width: 1680px) {
+  .lab {
+    --lab-left-width: 340px;
+    --lab-right-width: 460px;
+  }
+}
+
+/* Short windows: the controls need the height more than the heading does. */
+@media (min-width: 960px) and (max-height: 800px) {
+  .lab-title {
+    font-size: 1.1875rem;
+  }
+  .lab-intro {
+    padding-block: var(--gap-3);
+  }
+}
