@@ -9,6 +9,8 @@ import type { NoiseControl } from "./controls-fields.ts";
 import { noiseControl, numberField } from "./controls-fields.ts";
 import type { FaultEdit } from "./controls-model.ts";
 import {
+  NO_SHIFT,
+  OFFSET_LIMITS,
   addOffset,
   canStartFault,
   describeOffset,
@@ -20,14 +22,15 @@ import {
 } from "./controls-model.ts";
 import { offsetPad } from "./controls-pad.ts";
 import { el, svg } from "./dom.ts";
-import { faultLabel, faultRange, listFaults, toSeconds } from "./timeline-model.ts";
+import { MAX_OFFSET_M, faultLabel, faultRange, listFaults, toSeconds } from "./timeline-model.ts";
 
 type NoiseKey = "gpsNoiseStdM" | "wheelNoiseStdMps" | "gyroNoiseStdRadps" | "gyroBiasRadps";
 type Faults = Pick<ScenarioSpec, "outages" | "offsets">;
 
 const M2_REPORT = docUrl("m2_results.md");
 const FAULT_SECONDS = 10;
-const MAX_OFFSET_M = 100;
+/** A new message lets the second click of a double click through to the button. */
+const DOUBLE_CLICK_MS = 500;
 
 /** Simulator settings only. Nothing here reaches the filter's own tuning. */
 const NOISE: { key: NoiseKey; id: string; label: string; unit: string; min: number; max: number; step: number }[] = [
@@ -69,7 +72,7 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
 
   // --------------------------------------------------------------- faults
 
-  const startTime = el("strong", { class: "num" });
+  const startTime = el("strong", { class: "controls-start-time" });
   const startLine = el("p", { class: "controls-start" });
   const startHint = el("p", { class: "muted small" }, "Estimates before that moment stay the same.");
 
@@ -80,9 +83,8 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
   const offsetFor = duration("controls-offset-seconds", "Seconds of offset");
 
   const first = PRESETS.flatMap((preset) => preset.offsets)[0]!;
-  const metersHelp = `Use a distance from \u2212${MAX_OFFSET_M} to ${MAX_OFFSET_M} m.`;
   const axis = (id: string, label: string, value: number) =>
-    numberField({ id, label, unit: "m", min: -MAX_OFFSET_M, max: MAX_OFFSET_M, value, help: metersHelp });
+    numberField({ id, label, unit: "m", min: -MAX_OFFSET_M, max: MAX_OFFSET_M, value, help: OFFSET_LIMITS });
   const east = axis("controls-east", "East", first.dx);
   const north = axis("controls-north", "North", first.dy);
   const vectorText = el("p", { class: "controls-vector-text small" });
@@ -106,47 +108,74 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
   for (const { input } of [east, north]) input.addEventListener("input", readVector);
   for (const field of [dropFor, offsetFor]) field.input.addEventListener("change", () => field.read());
 
-  const said = el("p", { class: "controls-said", role: "status", tabindex: -1 });
+  // The visible message moves to the button it answers. Screen readers follow a
+  // region that stays put, because one that moves may not be announced.
+  const announcer = el("p", { class: "visually-hidden", role: "status" });
+  const said = el("p", { class: "controls-said", tabindex: -1 });
   const undoButton = el("button", { class: "btn", type: "button", onclick: undo }, "Undo");
   const playButton = el("button", { class: "btn", type: "button", onclick: watchIt }, "Play from here");
   const saidButtons = el("div", { class: "controls-said-buttons", hidden: true }, playButton, undoButton);
-  const saidBox = el("div", { class: "controls-said-box" }, said, saidButtons);
+  const saidBox = el("div", { class: "controls-said-box", hidden: true }, said, saidButtons);
   /** The last change made here, kept only while the faults still match it. */
-  let last: { before: Faults; afterKey: string } | null = null;
+  let last: { before: Faults; afterKey: string; message: string; canPlay: boolean } | null = null;
+  let refused = false;
+  let settling = 0;
 
-  function say(message: string, change: typeof last = null, canPlay = false): void {
-    last = change;
-    // Blank first, so repeating the same message is still read out.
-    said.textContent = "";
+  /** Shows a message under `row`, or where the last one was. */
+  function say(message: string, row?: HTMLElement): void {
+    if (row) {
+      if (row.nextElementSibling !== saidBox) row.after(saidBox);
+      saidBox.dataset.new = "";
+      clearTimeout(settling);
+      settling = window.setTimeout(() => delete saidBox.dataset.new, DOUBLE_CLICK_MS);
+    }
     said.textContent = message;
-    saidBox.toggleAttribute("data-empty", message === "");
-    undoButton.hidden = !change;
-    playButton.hidden = !canPlay || app.store.get().playing;
+    // Blank first, so repeating the same message is still read out.
+    announcer.textContent = "";
+    announcer.textContent = message;
+    saidBox.hidden = message === "";
+    undoButton.hidden = !last;
+    undoButton.textContent = refused ? "Undo last change" : "Undo";
+    playButton.hidden = !last?.canPlay || app.store.get().playing;
+    showButtons();
+  }
+
+  const showButtons = () => {
     saidButtons.hidden = undoButton.hidden && playButton.hidden;
-    if (message) saidBox.scrollIntoView({ block: "nearest" });
+  };
+
+  /** Says why nothing happened. An earlier change can still be undone. */
+  function refuse(message: string, row: HTMLElement): void {
+    refused = true;
+    say(message, row);
   }
 
   /** Drops a message that no longer applies, but never one that can be undone. */
   function clearRefusal(): void {
-    if (!last && said.textContent) say("");
+    if (last && !refused) return;
+    refused = false;
+    if (said.textContent) say(last?.message ?? "");
   }
 
-  function setFaults(faults: Faults, message: string, canPlay: boolean): void {
+  function setFaults(faults: Faults, message: string, row: HTMLElement, canPlay: boolean): void {
     const before = { outages: spec().outages, offsets: spec().offsets };
     last = null;
+    refused = false;
     app.setSpec(faults);
-    say(message, { before, afterKey: faultKey(spec()) }, canPlay);
+    last = { before, afterKey: faultKey(spec()), message, canPlay };
+    say(message, row);
   }
 
-  function apply(edit: FaultEdit): void {
-    if (edit.faults) setFaults(edit.faults, edit.message, true);
-    else say(edit.message);
+  function apply(edit: FaultEdit, row: HTMLElement): void {
+    if (edit.faults) setFaults(edit.faults, edit.message, row, true);
+    else refuse(edit.message, row);
   }
 
   function undo(): void {
     if (!last) return;
     const { before } = last;
     last = null;
+    refused = false;
     app.setSpec(before);
     say("Undone.");
     said.focus({ preventScroll: true });
@@ -154,41 +183,49 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
 
   function watchIt(): void {
     app.play();
-    said.focus({ preventScroll: true });
+    // On a phone the track has been scrolled away, so go back up to it.
+    const stage = document.querySelector(".stage");
+    if (stage && stage.getBoundingClientRect().bottom <= 0) {
+      window.scrollTo({ top: 0 });
+      document.querySelector<HTMLElement>(".timeline-play")?.focus({ preventScroll: true });
+    } else said.focus({ preventScroll: true });
   }
 
-  function add(durationS: number | "one fix"): void {
+  function add(durationS: number | "one fix", row: HTMLElement): void {
     const vector = readVector();
     if (!vector) return (east.read() === null ? east : north).input.focus();
     if (vector.dx === 0 && vector.dy === 0) {
-      say("The shift is 0 m, so nothing would change. Drag the handle or type a distance.");
+      refuse(`${NO_SHIFT} Drag the handle or type a distance.`, row);
       return;
     }
-    apply(addOffset(spec(), nextFixUs(app.store.get().timeS), durationS, vector.dx, vector.dy));
+    apply(addOffset(spec(), nextFixUs(app.store.get().timeS), durationS, vector.dx, vector.dy), row);
   }
 
   const dropButton = el("button", { class: "btn", type: "button" }, "Drop GPS");
   dropButton.addEventListener("click", () => {
     const durationS = dropFor.read();
     if (durationS === null) return dropFor.input.focus();
-    apply(dropGps(spec(), nextFixUs(app.store.get().timeS), durationS));
+    apply(dropGps(spec(), nextFixUs(app.store.get().timeS), durationS), dropRow);
   });
   const spikeButton = el("button", { class: "btn", type: "button" }, "Add a spike");
-  spikeButton.addEventListener("click", () => add("one fix"));
+  spikeButton.addEventListener("click", () => add("one fix", spikeRow));
   const offsetButton = el("button", { class: "btn", type: "button" }, "Add an offset");
   offsetButton.addEventListener("click", () => {
     const durationS = offsetFor.read();
     if (durationS === null) return offsetFor.input.focus();
-    add(durationS);
+    add(durationS, offsetRow);
   });
   const clearButton = el("button", { class: "btn", type: "button" }, "Clear faults");
   clearButton.addEventListener("click", () => {
-    if (listFaults(spec()).length === 0) say("There are no faults to clear.");
-    else setFaults({ outages: [], offsets: [] }, "All GPS faults cleared.", false);
+    if (listFaults(spec()).length === 0) refuse("There are no faults to clear.", clearButton);
+    else setFaults({ outages: [], offsets: [] }, "All GPS faults cleared.", clearButton, false);
   });
 
   const action = (button: HTMLElement, ...rest: (Node | string)[]) =>
     el("div", { class: "controls-action" }, button, el("div", { class: "controls-action-rest" }, ...rest));
+  const dropRow = action(dropButton, "for", dropFor.label, dropFor.input, "s");
+  const spikeRow = action(spikeButton, "for one fix");
+  const offsetRow = action(offsetButton, "for", offsetFor.label, offsetFor.input, "s");
 
   // ---------------------------------------------------------- noise, seed
 
@@ -208,7 +245,7 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
     min: 0,
     max: Number.MAX_SAFE_INTEGER,
     value: spec().seed,
-    help: "Use a whole number, 0 or higher.",
+    help: `Use a whole number from 0 to ${Number.MAX_SAFE_INTEGER}.`,
     check: isSeed,
   });
   seedField.input.step = "1";
@@ -223,7 +260,7 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
   });
   const newSeed = el("button", { class: "btn", type: "button", onclick: () => setSeed(randomSeed(spec().seed)) }, "New seed");
   const pick = (seed: number) =>
-    el("button", { class: "btn num", type: "button", value: seed, onclick: () => setSeed(seed) }, String(seed));
+    el("button", { class: "btn", type: "button", value: seed, onclick: () => setSeed(seed) }, String(seed));
   const picks = [pick(DEVELOPMENT_SEED), ...M2_SEEDS.map(pick)];
 
   const resetButton = el("button", { class: "btn controls-reset", type: "button" }, "Reset to defaults");
@@ -250,7 +287,7 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
       el(
         "summary",
         {},
-        el("h3", {}, title),
+        el("h2", {}, title),
         note,
         svg(
           "svg",
@@ -261,7 +298,7 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
       el("div", { class: "controls-body" }, ...children),
     );
   const noiseNote = el("span", { class: "controls-note" });
-  const seedNote = el("span", { class: "controls-note num" });
+  const seedNote = el("span", { class: "controls-note" });
 
   const panel = el(
     "section",
@@ -278,7 +315,7 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
       null,
       true,
       el("div", {}, startLine, startHint),
-      action(dropButton, "for", dropFor.label, dropFor.input, "s"),
+      dropRow,
       dropFor.error,
       el(
         "div",
@@ -294,11 +331,10 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
         ),
         east.error,
         north.error,
-        action(spikeButton, "for one fix"),
-        action(offsetButton, "for", offsetFor.label, offsetFor.input, "s"),
+        spikeRow,
+        offsetRow,
         offsetFor.error,
       ),
-      saidBox,
       clearButton,
     ),
     section(
@@ -336,6 +372,8 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
     el("div", { class: "controls-foot" }, resetButton, resetSaid),
   );
   root.append(panel);
+  dropRow.after(saidBox);
+  panel.append(announcer);
 
   // -------------------------------------------------------------- updates
 
@@ -354,7 +392,7 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
       (s) => s.playing,
       (playing) => {
         if (playing) playButton.hidden = true;
-        saidButtons.hidden = undoButton.hidden && playButton.hidden;
+        showButtons();
       },
     ),
     app.store.watch(
@@ -377,7 +415,10 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
         const noiseChanged = NOISE.some(({ key }) => current[key] !== DEFAULT_SPEC[key]);
         noiseNote.textContent = noiseChanged ? "Changed" : "Default";
         // Faults edited elsewhere, such as on the timeline, end the message.
-        if (last && faultKey(current) !== last.afterKey) last = null;
+        if (last && faultKey(current) !== last.afterKey) {
+          last = null;
+          refused = false;
+        }
         clearRefusal();
         resetSaid.textContent = "";
       },
@@ -399,6 +440,7 @@ export function mountControls(root: HTMLElement, app: App): Mounted {
   return {
     destroy() {
       for (const stop of stops) stop();
+      clearTimeout(settling);
       pad.destroy();
       panel.remove();
     },

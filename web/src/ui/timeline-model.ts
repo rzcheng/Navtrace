@@ -3,6 +3,8 @@ import { DURATION_US, GPS_STATUS } from "../core/contract.ts";
 
 /** GPS arrives at 5 Hz, so faults sit on the same 0.2 s grid as the fixes. */
 export const STEP_US = 200_000;
+/** Largest offset the page offers, along each axis. */
+export const MAX_OFFSET_M = 100;
 export const FIX_COUNT = DURATION_US / STEP_US + 1;
 
 /** One editable block: a GPS outage, or an offset added to every fix in it. */
@@ -13,7 +15,7 @@ export type Fault =
 export type DragPart = "move" | "start" | "end";
 
 export const toSeconds = (us: number) => us / 1e6;
-const snap = (us: number) => Math.round(us / STEP_US) * STEP_US;
+export const snap = (us: number) => Math.round(us / STEP_US) * STEP_US;
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
 export function listFaults(spec: ScenarioSpec): Fault[] {

@@ -1,4 +1,5 @@
 import { el } from "./dom.ts";
+import { ignoreScrollTouch } from "./touch-range.ts";
 
 interface NumberFieldOptions {
   id: string;
@@ -136,6 +137,7 @@ export function noiseControl(options: NoiseOptions): NoiseControl {
     slider.setAttribute("aria-valuetext", `${value} ${unit}`);
   }
 
+  ignoreScrollTouch(slider);
   slider.addEventListener("input", () => {
     const value = slider.valueAsNumber;
     show(value);

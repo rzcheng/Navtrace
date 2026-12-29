@@ -17,6 +17,10 @@ export interface TimelineOptions {
 
 const SPEEDS = [0.5, 1, 2, 4, 8];
 const PAD_PX = 12;
+/** A finger has to move this far sideways before it drags the playhead. */
+const TOUCH_SLOP_PX = 6;
+/** Ruler numbers closer than this to the playhead make way for its own. */
+const FLAG_CLEAR_PX = 30;
 const LANES: readonly MethodId[] = ["ekf", "gated"];
 
 const icon = (path: string) =>
@@ -62,7 +66,7 @@ export function mountTimeline(root: HTMLElement, app: App, options: TimelineOpti
     playText,
   );
 
-  const clock = el("span", { class: "timeline-clock-now num" });
+  const clock = el("span", { class: "timeline-clock-now" });
   const speedButtons = SPEEDS.map((speed) =>
     el("button", { class: "btn", type: "button", onclick: () => app.store.set({ speed }) }, `${speed}x`),
   );
@@ -109,7 +113,8 @@ export function mountTimeline(root: HTMLElement, app: App, options: TimelineOpti
   const stripArea = el("div", { class: "timeline-strips" }, bands, ...strips, message);
   const scrubArea = el("div", { class: "timeline-scrub" }, slider, stripArea);
   const faultLane = el("div", { class: "timeline-faults", role: "group", "aria-label": "GPS faults" });
-  const playhead = el("div", { class: "timeline-playhead", "aria-hidden": "true" }, el("div", { class: "timeline-handle" }));
+  const flag = el("div", { class: "timeline-flag" });
+  const playhead = el("div", { class: "timeline-playhead", "aria-hidden": "true" }, flag);
   const tip = el("div", { class: "timeline-tip", "aria-hidden": "true", hidden: true });
   const plot = el("div", { class: "timeline-plot" }, scrubArea, faultLane, playhead, tip);
 
@@ -183,33 +188,54 @@ export function mountTimeline(root: HTMLElement, app: App, options: TimelineOpti
 
   // ------------------------------------------------------------- scrubbing
 
-  let scrub: { pointerId: number; resume: boolean } | null = null;
+  /** `moving` stays false until a finger proves it is not scrolling the page. */
+  let scrub: { pointerId: number; x: number; y: number; moving: boolean; resume: boolean; from: number } | null = null;
   const timeAt = (clientX: number) => {
     const us = (clientX - plot.getBoundingClientRect().left - scale.pad) / scale.perUs;
     return Math.round(us / 1e4) / 100;
   };
-  scrubArea.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || scrub) return;
-    event.preventDefault();
-    scrub = { pointerId: event.pointerId, resume: app.store.get().playing };
-    scrubArea.setPointerCapture(event.pointerId);
+  const startScrub = () => {
+    if (!scrub) return;
+    scrub.moving = true;
     slider.focus({ preventScroll: true });
     hideTip();
     app.pause();
+  };
+  scrubArea.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || scrub) return;
+    event.preventDefault();
+    const { playing, timeS } = app.store.get();
+    scrub = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, moving: false, resume: playing, from: timeS };
+    scrubArea.setPointerCapture(event.pointerId);
+    if (event.pointerType === "touch") return;
+    startScrub();
     app.seek(timeAt(event.clientX));
+  });
+  scrubArea.addEventListener("pointermove", (event) => {
+    if (scrub?.pointerId !== event.pointerId) {
+      if (event.pointerType === "mouse") hover(event);
+      return;
+    }
+    const across = Math.abs(event.clientX - scrub.x);
+    if (!scrub.moving && across >= TOUCH_SLOP_PX && across > Math.abs(event.clientY - scrub.y)) startScrub();
+    if (scrub.moving) app.seek(timeAt(event.clientX));
   });
   const endScrub = (event: PointerEvent) => {
     if (scrub?.pointerId !== event.pointerId) return;
-    const { resume } = scrub;
+    const { moving, resume, from, x, y } = scrub;
+    const still = Math.hypot(event.clientX - x, event.clientY - y) < 2 * TOUCH_SLOP_PX;
+    const tapped = !moving && still && event.type === "pointerup";
+    // The browser took the finger over to scroll, so nothing was meant here.
+    if (moving && event.type === "pointercancel") app.seek(from);
+    if (tapped) {
+      startScrub();
+      app.seek(timeAt(event.clientX));
+    }
     scrub = null;
-    if (resume && app.store.get().timeS < DURATION_S) app.play();
+    if ((moving || tapped) && resume && app.store.get().timeS < DURATION_S) app.play();
   };
   scrubArea.addEventListener("pointerup", endScrub);
   scrubArea.addEventListener("pointercancel", endScrub);
-  scrubArea.addEventListener("pointermove", (event) => {
-    if (scrub?.pointerId === event.pointerId) app.seek(timeAt(event.clientX));
-    else if (event.pointerType === "mouse") hover(event);
-  });
   scrubArea.addEventListener("pointerleave", () => !scrub && hideTip());
 
   /** Names the fix under the mouse and what that filter did with it. */
@@ -273,6 +299,10 @@ export function mountTimeline(root: HTMLElement, app: App, options: TimelineOpti
     const x = scale.x(timeS * 1e6);
     playhead.style.transform = `translateX(${x}px)`;
     played.style.transform = `scaleX(${x / scale.width})`;
+    numbers.forEach((node, i) => {
+      const covered = Math.abs(scale.x(i * 5e6) - x) < FLAG_CLEAR_PX;
+      if (covered !== node.hasAttribute("data-covered")) node.toggleAttribute("data-covered", covered);
+    });
   }
 
   function layout(): void {
@@ -297,6 +327,7 @@ export function mountTimeline(root: HTMLElement, app: App, options: TimelineOpti
       if (text === shownTime) return;
       shownTime = text;
       clock.textContent = text;
+      flag.textContent = text;
       slider.setAttribute("aria-valuenow", text);
       slider.setAttribute("aria-valuetext", `${text} seconds`);
     }),

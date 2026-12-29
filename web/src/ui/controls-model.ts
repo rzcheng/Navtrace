@@ -1,6 +1,6 @@
 import type { GpsOffset, Outage, ScenarioSpec } from "../core/contract.ts";
 import { DURATION_US } from "../core/contract.ts";
-import { STEP_US, faultLabel, faultRange, toSeconds } from "./timeline-model.ts";
+import { MAX_OFFSET_M, STEP_US, faultLabel, faultRange, toSeconds } from "./timeline-model.ts";
 
 /** What a fault button did: the new faults, or only the reason it did nothing. */
 export interface FaultEdit {
@@ -19,6 +19,8 @@ export function nextFixUs(timeS: number): number {
 /** Faults end before endUs, so one starting at 60 s would cover nothing. */
 export const canStartFault = (startUs: number) => startUs < DURATION_US;
 
+export const NO_SHIFT = "The shift is 0 m, so nothing would change.";
+export const OFFSET_LIMITS = `Use a distance from \u2212${MAX_OFFSET_M} to ${MAX_OFFSET_M} m.`;
 const TOO_LATE = "No GPS fixes are left after the playhead. Move it back first.";
 const at = (us: number) => `${toSeconds(us).toFixed(1)} s`;
 const overlaps = (a: Outage, b: Outage) => a.startUs < b.endUs && b.startUs < a.endUs;
@@ -42,6 +44,10 @@ function cut(offset: GpsOffset, hole: Outage): GpsOffset[] {
     { ...offset, startUs: hole.endUs },
   ].filter((piece) => piece.endUs > piece.startUs);
 }
+
+/** The offsets that remain once a newer one takes over the fixes it covers. */
+export const cutOffsets = (offsets: readonly GpsOffset[], hole: Outage): GpsOffset[] =>
+  offsets.flatMap((offset) => cut(offset, hole));
 
 export function dropGps(faults: Faults, startUs: number, durationS: number): FaultEdit {
   if (!canStartFault(startUs)) return { faults: null, message: TOO_LATE };
@@ -80,11 +86,10 @@ export function addOffset(
   }
   const label = faultLabel({ kind: "offset", ...added });
   const where = spike ? `at ${at(startUs)}` : `from ${range(added)}`;
+  const next = { outages: faults.outages, offsets: [...cutOffsets(faults.offsets, added), added] };
+  if (faultKey(next) === faultKey(faults)) return { faults: null, message: `${label} is already there ${where}. Nothing changed.` };
   const partly = outages.some((o) => overlaps(o, added)) ? " GPS is missing for part of that time." : "";
-  return {
-    faults: { outages: faults.outages, offsets: [...faults.offsets.flatMap((o) => cut(o, added)), added] },
-    message: `${label} added ${where}.${partly}`,
-  };
+  return { faults: next, message: `${label} added ${where}.${partly}` };
 }
 
 function span(startUs: number, durationS: number): Outage {

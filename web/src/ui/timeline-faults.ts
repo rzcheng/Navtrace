@@ -1,8 +1,10 @@
 import type { App, Mounted } from "../core/app.ts";
 import { DURATION_US } from "../core/contract.ts";
+import { NO_SHIFT, OFFSET_LIMITS, cutOffsets, faultKey } from "./controls-model.ts";
 import { el } from "./dom.ts";
 import type { DragPart, Fault } from "./timeline-model.ts";
 import {
+  MAX_OFFSET_M,
   STEP_US,
   assignRows,
   faultLabel,
@@ -11,6 +13,7 @@ import {
   listFaults,
   sameFault,
   shiftFault,
+  snap,
   toSeconds,
   toSpec,
 } from "./timeline-model.ts";
@@ -53,6 +56,7 @@ interface LaneOptions {
 }
 
 const MIN_BLOCK_PX = 9;
+const EDITOR_GAP_PX = 8;
 const HINT_ID = "timeline-fault-hint";
 
 /** The lane of outage and offset blocks, with drag, keyboard and form editing. */
@@ -63,6 +67,11 @@ export function mountFaultLane(options: LaneOptions): FaultLane {
   let selected: Entry | null = null;
   let drag: Drag | null = null;
   let ignoreClick = false;
+  /**
+   * The other faults as they were before `entry` moved over any of them, for as
+   * long as nothing else is edited. Moving on again gives back what it covered.
+   */
+  let under: { entry: Entry; others: Fault[]; key: string } | null = null;
 
   const empty = el("p", { class: "timeline-empty" }, "No GPS faults in this run");
   lane.append(empty);
@@ -144,7 +153,9 @@ export function mountFaultLane(options: LaneOptions): FaultLane {
     if (focused instanceof HTMLElement && focused !== document.activeElement && lane.contains(focused)) {
       focused.focus({ preventScroll: true });
     }
-    lane.style.setProperty("--rows", String(Math.max(1, ...rows.map((r) => r + 1))));
+    const rowCount = Math.max(1, ...rows.map((r) => r + 1));
+    lane.style.setProperty("--rows", String(rowCount));
+    lane.toggleAttribute("data-stacked", rowCount > 1);
     empty.hidden = entries.length > 0;
     if (scale) placeAll();
     fillEditor();
@@ -202,10 +213,25 @@ export function mountFaultLane(options: LaneOptions): FaultLane {
 
   // -------------------------------------------------------------- changing
 
-  /** Gives one block new values and replays the recording. */
+  /**
+   * Gives one block new values and replays the recording. The simulator applies
+   * one offset at a time, so an edited offset replaces others where they
+   * overlap, as it does when the controls add one.
+   */
   function commit(entry: Entry, next: Fault): void {
+    if (under?.entry !== entry || under.key !== faultKey(app.store.get().spec)) {
+      under = { entry, others: entries.filter((e) => e !== entry).map((e) => e.fault), key: "" };
+    }
     entry.fault = next;
-    app.setSpec(toSpec(entries.map((e) => e.fault)));
+    const others = toSpec(under.others);
+    const own = toSpec([next]);
+    const kept = next.kind === "offset" ? cutOffsets(others.offsets, next) : others.offsets;
+    app.setSpec({ outages: [...others.outages, ...own.outages], offsets: [...kept, ...own.offsets] });
+    under.key = faultKey(app.store.get().spec);
+    const replaces = next.kind === "offset" && others.offsets.some((o) => o.startUs < next.endUs && next.startUs < o.endUs);
+    const text = replaces ? "Replaces the other offset where they overlap." : "";
+    if (selected === entry) showNote(text);
+    options.announce(faultRange(next));
   }
 
   function remove(entry: Entry): void {
@@ -227,7 +253,6 @@ export function mountFaultLane(options: LaneOptions): FaultLane {
       const next = shiftFault(entry.fault, "move", direction * (event.shiftKey ? 5 : 1) * STEP_US);
       if (sameFault(next, entry.fault)) return;
       commit(entry, next);
-      options.announce(faultRange(next));
     } else if (event.key === "Delete" || event.key === "Backspace") {
       event.preventDefault();
       remove(entry);
@@ -270,8 +295,8 @@ export function mountFaultLane(options: LaneOptions): FaultLane {
     if (!moved) return;
     ignoreClick = true;
     setTimeout(() => (ignoreClick = false), 0);
-    if (!sameFault(entry.fault, before)) commit(entry, entry.fault);
     select(entry);
+    if (!sameFault(entry.fault, before)) commit(entry, entry.fault);
     entry.node.focus({ preventScroll: true });
   }
 
@@ -302,10 +327,12 @@ export function mountFaultLane(options: LaneOptions): FaultLane {
   const span = { min: 0, max: toSeconds(DURATION_US), step: toSeconds(STEP_US) };
   const start = field("timeline-fault-start", "Start (s)", span);
   const end = field("timeline-fault-end", "End (s)", span);
-  const dx = field("timeline-fault-dx", "x offset (m)", { step: 0.5, min: -100, max: 100, inputmode: "text" });
-  const dy = field("timeline-fault-dy", "y offset (m)", { step: 0.5, min: -100, max: 100, inputmode: "text" });
+  const dx = field("timeline-fault-dx", "x offset (m)", { step: 0.5, min: -MAX_OFFSET_M, max: MAX_OFFSET_M, inputmode: "text" });
+  const dy = field("timeline-fault-dy", "y offset (m)", { step: 0.5, min: -MAX_OFFSET_M, max: MAX_OFFSET_M, inputmode: "text" });
   const startInput = start.input;
-  const title = el("h3", { id: "timeline-editor-title" });
+  const note = el("p", { class: "timeline-editor-note", id: "timeline-editor-note", role: "status" });
+  for (const { input } of [start, end, dx, dy]) input.setAttribute("aria-describedby", note.id);
+  const title = el("h2", { id: "timeline-editor-title" });
   const editor = el(
     "div",
     { class: "timeline-editor", role: "dialog", "aria-labelledby": "timeline-editor-title", popover: "manual" },
@@ -316,6 +343,7 @@ export function mountFaultLane(options: LaneOptions): FaultLane {
       el("button", { class: "btn btn-quiet", type: "button", onclick: () => closeEditor() }, "Close"),
     ),
     el("div", { class: "timeline-editor-fields" }, start.node, end.node, dx.node, dy.node),
+    note,
     el(
       "button",
       { class: "btn", type: "button", onclick: () => selected && remove(selected) },
@@ -332,7 +360,9 @@ export function mountFaultLane(options: LaneOptions): FaultLane {
 
   function select(entry: Entry | null): void {
     if (selected) delete selected.node.dataset.selected;
+    const opened = entry !== null && entry !== selected;
     selected = entry;
+    if (opened) showNote("");
     for (const e of entries) if (!readOnly) e.node.setAttribute("aria-expanded", String(e === entry));
     if (!entry) {
       if (editor.matches(":popover-open")) editor.hidePopover();
@@ -342,6 +372,7 @@ export function mountFaultLane(options: LaneOptions): FaultLane {
     fillEditor();
     if (!editor.matches(":popover-open")) editor.showPopover();
     placeEditor();
+    if (opened) keepInView(entry);
   }
 
   function fillEditor(force = false): void {
@@ -366,37 +397,70 @@ export function mountFaultLane(options: LaneOptions): FaultLane {
     const block = selected.node.getBoundingClientRect();
     const host = options.host.getBoundingClientRect();
     const box = editor.getBoundingClientRect();
-    const gap = 8;
+    const gap = EDITOR_GAP_PX;
     const viewWidth = document.documentElement.clientWidth;
     const left = block.left + block.width / 2 - box.width / 2;
-    // Above the timeline if there is room, so the lanes stay in view.
-    const above = host.top - box.height - gap;
-    const below = Math.min(host.bottom + gap, window.innerHeight - box.height - gap);
+    const header = document.querySelector(".shell-header")?.getBoundingClientRect().bottom ?? 0;
+    const lowest = window.innerHeight - box.height - gap;
+    // Clear of the whole timeline if there is room, and on a phone at least of
+    // the block being edited, as far up over the track as it can go.
+    const top =
+      [host.top - box.height - gap, host.bottom + gap].find((y) => y >= gap && y <= lowest) ??
+      [header + gap, block.top - box.height - gap, block.bottom + gap].find(
+        (y) => y >= 0 && y <= lowest && (y + box.height <= block.top || y >= block.bottom),
+      ) ??
+      Math.max(gap, lowest);
     editor.style.left = `${Math.max(gap, Math.min(viewWidth - box.width - gap, left))}px`;
-    editor.style.top = `${Math.max(gap, above >= gap ? above : below)}px`;
+    editor.style.top = `${top}px`;
   }
 
-  editor.addEventListener("change", () => {
-    if (!selected) return;
+  /** On a very short screen, scrolls until the open editor is off its block. */
+  function keepInView(entry: Entry): void {
+    const block = entry.node.getBoundingClientRect();
+    const box = editor.getBoundingClientRect();
+    if (box.bottom <= block.top || box.top >= block.bottom) return;
+    window.scrollBy({ top: block.bottom + EDITOR_GAP_PX - window.innerHeight, behavior: "instant" });
+    placeEditor();
+  }
+
+  /** The fault the boxes describe, or why they do not describe one. */
+  function readEditor(fault: Fault): { next: Fault } | { refusal: string } {
+    const us = (input: HTMLInputElement) => (Number.isFinite(input.valueAsNumber) ? snap(input.valueAsNumber * 1e6) : NaN);
+    const [startUs, endUs] = [us(start.input), us(end.input)];
+    const inRun = (time: number) => time >= 0 && time <= DURATION_US;
+    if (!inRun(startUs) || !inRun(endUs)) return { refusal: `Use a time from 0 to ${toSeconds(DURATION_US)} s.` };
+    if (startUs >= endUs) {
+      return {
+        refusal:
+          document.activeElement === end.input
+            ? `The end must be after the start (${toSeconds(startUs).toFixed(1)} s).`
+            : `The start must be before the end (${toSeconds(endUs).toFixed(1)} s).`,
+      };
+    }
+    if (fault.kind === "outage") return { next: { ...fault, startUs, endUs } };
+    const [x, y] = [dx.input.valueAsNumber, dy.input.valueAsNumber];
+    const inReach = (meters: number) => Math.abs(meters) <= MAX_OFFSET_M;
+    if (!inReach(x) || !inReach(y)) return { refusal: OFFSET_LIMITS };
+    if (x === 0 && y === 0) return { refusal: NO_SHIFT };
+    return { next: { ...fault, startUs, endUs, dx: x, dy: y } };
+  }
+
+  function showNote(text: string, bad?: HTMLInputElement): void {
+    note.textContent = text;
+    note.toggleAttribute("data-bad", bad !== undefined);
+    for (const { input } of [start, end, dx, dy]) input.toggleAttribute("aria-invalid", false);
+    bad?.setAttribute("aria-invalid", "true");
+    placeEditor();
+  }
+
+  // A refused value stays in its box, so the other box can still be corrected.
+  editor.addEventListener("change", (event) => {
+    if (!selected || !(event.target instanceof HTMLInputElement)) return;
     const { fault } = selected;
-    const number = (input: HTMLInputElement, fallback: number) =>
-      input.value.trim() !== "" && Number.isFinite(input.valueAsNumber) ? input.valueAsNumber : fallback;
-    const startUs = number(start.input, toSeconds(fault.startUs)) * 1e6;
-    const endUs = number(end.input, toSeconds(fault.endUs)) * 1e6;
-    // Each edge moves on its own and stops one fix short of the other.
-    let next = fault;
-    if (document.activeElement === end.input) {
-      next = shiftFault(next, "end", endUs - next.endUs);
-      next = shiftFault(next, "start", startUs - next.startUs);
-    } else {
-      next = shiftFault(next, "start", startUs - next.startUs);
-      next = shiftFault(next, "end", endUs - next.endUs);
-    }
-    if (next.kind === "offset" && fault.kind === "offset") {
-      const limit = (value: number) => Math.min(100, Math.max(-100, value));
-      next = { ...next, dx: limit(number(dx.input, fault.dx)), dy: limit(number(dy.input, fault.dy)) };
-    }
-    if (!sameFault(next, fault)) commit(selected, next);
+    const read = readEditor(fault);
+    if ("refusal" in read) return showNote(read.refusal, event.target);
+    showNote("");
+    if (!sameFault(read.next, fault)) commit(selected, read.next);
     fillEditor(true);
   });
   editor.addEventListener("keydown", (event) => {
